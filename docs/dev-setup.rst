@@ -73,7 +73,7 @@ To avoid manually rebuilding docs after each change, use `sphinx-autobuild`:
 
 .. code-block:: bash
 
-   uv run -- sphinx-autobuild docs docs/build/html
+   uv run --group docs-dev -- sphinx-autobuild docs docs/build/html
 
 This will start a local web server (typically at ``http://127.0.0.1:8000``)
 and automatically rebuild the documentation whenever you save changes to the source files.

@@ -1,0 +1,171 @@
+Command-line
+============
+
+.. code-block:: text
+
+   ottu [--working-dir PATH] [--version] [--help] COMMAND [ARGS]...
+
+Global options
+--------------
+
+``--working-dir PATH``
+   Use ``PATH`` instead of the current directory as the working directory. The
+   project root is looked for from there, and relative tests are resolved from
+   there.
+
+``--version``
+   Print the version and exit.
+
+``--help``
+   Show the help and exit. It is available for every command.
+
+Commands
+--------
+
+``run``
+   Run tests on devices.
+
+``device``
+   Inspect devices. Its only subcommand is ``query``.
+
+``ottu run``
+------------
+
+.. code-block:: text
+
+   ottu run [OPTIONS] [TESTS]...
+
+Builds, flashes and runs tests, and reports the results. See
+:doc:`/user-guide/running-tests` for a guided tour.
+
+``TESTS``
+   Zero or more tests to run, each a *test selector* (see
+   :ref:`ref-cli-syntax`). Without any, the tests are discovered in the test
+   directories of the project. With ``--plan``, the arguments are suite names
+   or glob patterns of suite names instead.
+
+``--exclude TEXT``, ``-x TEXT``
+   A test to leave out, as a test selector; it can be repeated. With
+   ``--plan``, a suite name or glob pattern of suite names. Not supported for
+   role tests.
+
+``--device TEXT``
+   A device that tests may run on, as a *device selector*. It can be repeated,
+   and each repetition is an alternative. Without it, any device of the list may
+   be used. Only devices that are connected are used, in the order of the device
+   list. With the form ``role=ROLE,...`` it is assigned to a role. With
+   ``--plan``, it is combined with the devices every suite requires; suites it
+   conflicts with, or that have too few matching devices in ``--dev-list``, are
+   skipped.
+
+``--dev-list PATH``
+   The device list (see :doc:`device-list`) that ``--device`` values are
+   resolved against. Without it, ``--device`` must fully identify the device.
+
+``--count COUNT``, ``-c COUNT``
+   How many times each test is repeated, on that many distinct devices, as a
+   *count*. For role tests, a count per role. With ``--plan``, it replaces the
+   counts of the plan.
+
+``--jobs INTEGER``, ``-j INTEGER``
+   The maximum number of concurrent jobs, at least 1. The default is 1. With
+   ``--plan``, it applies to each suite. Not supported for role tests.
+
+``--plan FILE``, ``-P FILE``
+   A test plan (see :doc:`test-plan`) whose suites are run. The file must exist.
+
+The suite is run in the mode these options select: sequential by default,
+replicated with ``--count``, distributed with ``--jobs`` and role-based when
+tests have roles (see :ref:`concepts-suite`).
+
+In a role-based suite, every test argument has a role, and each role names a
+single test file. Every role runs on its own device, never shared with another
+role, and all the roles start together. A suite cannot mix tests with and
+without role.
+
+``ottu device query``
+---------------------
+
+.. code-block:: text
+
+   ottu device query [OPTIONS] KEY
+
+Prints the value of ``KEY`` for each device of a device list that matches the
+filters, one per line. ``KEY`` is ``name``, ``uid``, ``address`` or
+``features``. Features are printed as JSON. Devices that have no value for the
+key are not printed.
+
+``--dev-list PATH``
+   The device list. Required. Relative to ``--working-dir``.
+
+``--filter TEXT``, ``-f TEXT``
+   A device selector (without ``role``) that devices must match; it can be
+   repeated, and a device matching any of them is printed. Without filters, all
+   devices match.
+
+``--only-connected`` / ``--all``
+   Consider only the connected devices (the default), or all those of the list.
+
+.. _ref-cli-syntax:
+
+Value syntax
+------------
+
+Test selector
+~~~~~~~~~~~~~
+
+``SELECTOR`` or ``ROLE=SELECTOR``.
+
+A selector is a file, a directory, or a glob pattern, relative or absolute. The
+form with ``ROLE`` assigns the test to a role. Because ``=`` separates the role,
+a selector containing ``=`` cannot be used.
+
+Device selector
+~~~~~~~~~~~~~~~
+
+``IDENTIFIER`` or ``KEY=VALUE[,KEY=VALUE...]``.
+
+An identifier is a serial port, a hexadecimal UID or a name, in that order of
+recognition. In the second form, all the pairs must hold for the same device,
+and the keys are:
+
+.. list-table::
+   :widths: 20 80
+
+   * - ``name``
+     - Name of the device.
+   * - ``uid``
+     - UID of the device (hexadecimal).
+   * - ``address``
+     - Serial port: ``/dev/ttyACM*``, ``/dev/ttyUSB*`` or ``COM*``.
+   * - ``features``
+     - A feature, or a JSON list of features that must all be present.
+   * - ``role``
+     - The role the device is for. Only for ``ottu run``.
+
+Values that start with ``[`` or ``{`` are read as JSON, and commas inside them
+do not separate pairs. A key can be given only once, and no value can be empty.
+
+Count
+~~~~~
+
+A positive integer, or ``ROLE=COUNT[,ROLE=COUNT...]`` for role tests.
+
+Exit status
+-----------
+
+``0``
+   The command finished. For ``ottu run`` this does **not** depend on the test
+   results: tests that fail still give ``0``.
+
+``1``
+   An error stopped the command, for example no connected device, an invalid
+   file or a failing build.
+
+``2``
+   The command line is invalid, such as an unknown option or a malformed value.
+
+Environment
+-----------
+
+ottu does not read any environment variable of its own.

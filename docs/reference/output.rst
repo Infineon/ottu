@@ -1,0 +1,110 @@
+Output and results
+==================
+
+Test status and result
+----------------------
+
+A test goes through these statuses, shown live in the terminal:
+
+.. list-table::
+   :widths: 20 80
+
+   * - ``connecting``
+     - The connection to the device is opened.
+   * - ``building``
+     - The backend builds the test.
+   * - ``flashing``
+     - The backend programs the device with the build.
+   * - ``executing``
+     - The test runs and ottu reads its output.
+   * - ``done``
+     - The output has been read and interpreted.
+
+Once ``done``, the status is replaced in the report by the result:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 80
+
+   * - Result
+     - Meaning
+   * - ``PASS``
+     - The output matches the expected output, or its Unity summary reports no
+       failure.
+   * - ``FAIL``
+     - The output does not match, the Unity summary reports failures, or the
+       output was framed and truncated (see below).
+   * - ``UNVERIFIED``
+     - There is no expected-output file and no Unity summary.
+
+A suite skipped by a test plan is reported with ``SKIP``. The summary of a suite
+counts the ``passed``, ``failed``, ``unverified`` and ``incomplete`` tests; a test
+that did not reach a result is incomplete.
+
+How the result is derived
+-------------------------
+
+1. If a file named ``<test>.exp`` (the test file name followed by ``.exp``)
+   exists next to the test, the lines of the output must equal those of that file,
+   including line endings. The result is ``PASS`` or ``FAIL``.
+2. Otherwise the last line of the output that has the form
+   ``<n> Tests <n> Failures <n> Ignored`` is used: ``FAIL`` if the number of
+   failures is above zero, ``PASS`` otherwise.
+3. Otherwise the result is ``UNVERIFIED``.
+
+Reading the output
+------------------
+
+ottu reads the serial port line by line at 115200 baud until the end marker is
+read, or until the device has sent nothing for 60 seconds.
+
+Framing markers
+~~~~~~~~~~~~~~~
+
+With the default markers, the test output is enclosed in these two lines:
+
+.. code-block:: text
+
+   === ottu begin <token> ===
+   === ottu end <token> ===
+
+Surrounding whitespace is ignored, and the token may be omitted from a marker,
+in which case it is not checked.
+
+- Lines before the begin marker are discarded.
+- Lines after the end marker are not read.
+- A begin marker without an end marker (the output is *truncated*) gives
+  ``FAIL``.
+- A marker with a token other than the one in the build stops the run with an
+  error.
+- Without any marker, all lines are kept.
+
+The expected-output file may itself contain the markers; they are processed in
+the same way.
+
+Result files
+------------
+
+The output of each finished test is written to a file. Its location is:
+
+``<results>/<test path relative to its test directory>.out``
+
+where ``<results>`` is the ``results`` directory in the first test directory
+that exists (under the working directory, then under the project root), or in
+the working directory when there is none. A test outside of the test directories
+is placed by its path relative to the project root, or by its file name. Each line
+of the output ends with a newline.
+
+Console report
+--------------
+
+For each suite, ottu prints:
+
+- a heading with the suite name (``Test run`` when the suite is not from a plan);
+- the devices used, numbered, with their ``name``, ``uid`` and ``address``;
+- one line per test, showing the path of the test relative to the working
+  directory (without a leading ``test`` or ``tests`` directory) and its status
+  or result;
+- a summary line.
+
+Each test line starts with the number of its device, such as ``[2]``.

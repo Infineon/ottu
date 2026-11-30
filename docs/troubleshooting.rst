@@ -1,0 +1,120 @@
+Troubleshooting
+===============
+
+.. note::
+
+   ottu is in an early stage, and many errors are currently shown as a Python
+   traceback. The message is on the last line.
+
+How to read a failed run
+------------------------
+
+Two different things can go wrong:
+
+- A **test fails**: the run completes and the test is reported as ``FAIL``.
+  Look at the saved output of the test (see :doc:`/reference/output`) and compare
+  it with what you expect.
+- The **run itself fails**: ottu stops with an error before or while running.
+  This also stops the remaining suites of a plan. The sections below list the
+  common messages.
+
+No device found
+---------------
+
+``Suite needs 1 connected devices, but only 0 matched.`` (or *N* and *M*)
+   No connected device matches. Check, in this order:
+
+   - the board is plugged in and visible to the system;
+   - its serial number matches the ``uid`` of the device list
+     (``python -m serial.tools.list_ports -v``);
+   - your ``--device`` options are not stricter than expected: try
+     ``ottu device query uid --dev-list devices.yaml -f ...`` with the same
+     filters, which prints the matching connected devices.
+
+``Suite needs N devices, but only M matched.``
+   The device list contains fewer matching entries than the run needs. Both
+   ``--count`` and ``--jobs`` multiply the number of devices needed.
+
+``At least one device is required.``
+   There is neither ``--dev-list`` nor ``--device``. Provide one.
+
+``Role '...' needs N connected devices, but only M matched.``
+   The same problem for a role suite; each role needs its own devices.
+
+``Device address '...' does not match UID '...'.``
+   The ``address`` and ``uid`` of a device entry do not belong to the same port.
+   Remove the ``address`` to let ottu find the port from the ``uid``.
+
+``Unsupported serial address '...'.``
+   Only ``/dev/ttyACM*``, ``/dev/ttyUSB*`` and ``COM*`` ports are supported.
+
+Port permission denied
+----------------------
+
+A ``could not open port`` error with ``Permission denied`` means your user may
+not use the serial port. On Linux, add your user to the group that owns the
+port (``ls -l /dev/ttyACM0``), usually ``dialout``, and log in again.
+
+Tests are not found
+-------------------
+
+``Test path '...' does not exist.``, ``Test pattern '...' did not match any files.``
+   The selector is not found where ottu looks: the working directory, the project
+   root, and the test directories (see :doc:`/user-guide/project-setup`). Run ottu from the
+   project root, or give a path.
+
+``Test directory '...' contains no test files.``
+   The directory has no files directly inside it. Name the files, or use a glob
+   such as ``dir/**/*.ino``.
+
+Tests that should not run are run
+   Use ``test_include_patterns`` and ``test_exclude_patterns`` in ``.ottu``.
+   Typical culprits are ``.exp`` files and the ``results`` directory.
+
+Configuration errors
+--------------------
+
+``Unsupported .ottu schema version``, or a validation error naming a field
+   ``.ottu``, the device list and plans are checked strictly: unknown keys and
+   wrongly typed values are rejected, and ``version`` must be ``1``. The error
+   names the offending field.
+
+``Unknown backend '...'.``
+   The ``backend`` of ``.ottu`` is neither a built-in name nor an existing file.
+   A relative path is relative to the project root.
+
+``No suite in the plan matches '...'.``
+   A name given on the command line does not match any suite name of the plan.
+
+Build or flash fails
+--------------------
+
+When the backend command fails, ottu shows its exit status and the last 20 lines of
+its output. Run the same command by hand to investigate. For ``arduino-cli``,
+check that the core of the board is installed and that ``name`` is a valid
+fully qualified board name.
+
+A ``KeyError`` naming a placeholder, such as ``'name'``
+   A backend command uses a placeholder that has no value, for example
+   ``{name}`` for a device without a name. See :doc:`/user-guide/backends`.
+
+Output problems
+---------------
+
+The test takes 60 seconds more than expected
+   The test does not print the end marker, so ottu waits until the device has
+   been silent for 60 seconds (see :doc:`/user-guide/writing-tests`).
+
+``ottu frame token ... does not match ...``
+   The firmware printed the token of an earlier build: the new build was not
+   flashed, or does not use the build definitions. Check that the ``build``
+   command of the backend uses ``{defines}``.
+
+The result is ``UNVERIFIED``
+   The test has no ``.exp`` file and prints no Unity summary. Write the test
+   with the ``ottu-target`` library (see :doc:`/user-guide/target-libraries`) or
+   add an expected-output file.
+
+The result is ``FAIL`` but the output looks right
+   An expected-output comparison is exact. Look at line endings (``Serial.println``
+   sends ``\r\n``) and at the final newline.
