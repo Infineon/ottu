@@ -29,6 +29,11 @@ Keys
      - integer, at least 1
      - Number of attempts of ``program``, with a pause of one second between
        them. Default ``3``.
+   * - ``idle_timeout``
+     - number of seconds, above 0
+     - A command that prints nothing for this long is killed, and its step
+       fails with a timeout. Any output restarts the wait, so a long build that
+       keeps printing is not stopped. Default: no timeout.
 
 At least one of ``build`` and ``program`` must be present. A string command is
 split into arguments like a shell does. Other keys are ignored.

@@ -33,11 +33,14 @@ ottu ships two built-in backends.
    .. tab-item:: arduino-cli
       :sync: arduino-cli
 
-      Compiles with ``arduino-cli compile -b {name}`` and uploads with
+      Compiles with ``arduino-cli compile -b {name} --verbose`` and uploads with
       ``arduino-cli upload ... -b {name} --port {address}``. The ``name`` of the
       device must be the fully qualified board name (FQBN), for example
       ``arduino:avr:uno``. The build definitions are given to the compiler
-      through the ``compiler.cpp.extra_flags`` build property.
+      through the ``compiler.cpp.extra_flags`` build property. The build is
+      verbose because a plain ``arduino-cli compile`` prints nothing until it
+      ends, and the backend sets an ``idle_timeout`` of 20 seconds that stops
+      a command which prints nothing for that long.
 
 ``debug``
    Runs ``echo`` instead of a real toolchain. It helps to see which commands
@@ -55,6 +58,7 @@ command, or both:
    program: flash-tool --port {address} --image {test_path}/build/firmware.bin
    define_prefix: "-D"
    program_attempts: 3
+   idle_timeout: 120
 
 ``build``
    The command that builds the test.
@@ -71,6 +75,15 @@ command, or both:
    How many times a failing ``program`` command is attempted. It defaults
    to ``3``, pausing one second between attempts. The ``build`` command is
    never retried.
+
+``idle_timeout``
+   How many seconds a command may print nothing before it is killed and its
+   step is reported as a timeout. Any output restarts the wait, so a slow
+   build that keeps printing is never stopped, and a hung one is stopped soon
+   after it falls silent. Choose it longer than the longest silent stretch of
+   your toolchain. It is off by default, so a command may stay silent for as
+   long as it needs. A timed out ``program`` command is retried like a
+   failing one.
 
 At least one of ``build`` and ``program`` is required, and any other key is
 ignored.
@@ -90,8 +103,9 @@ shell would, or as a list of arguments:
 
 Commands are run directly, not by a shell, so pipes, redirections and variable
 expansion are not available. To use them, call a shell explicitly, as in
-``sh -c '...'``. The output of a command is captured. When a command fails, ottu
-stops the test and shows the last 20 lines of its output.
+``sh -c '...'``. The output of a command is captured. A command that fails does
+not stop ottu: the steps after it are not run, so a failed build is not
+flashed, and its output is not shown.
 
 Commands run in the directory where ottu was started.
 
