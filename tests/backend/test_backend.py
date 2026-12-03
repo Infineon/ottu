@@ -1,19 +1,50 @@
 """Backend definition and execution tests."""
 
-import pickle
 import subprocess
+import sys
+import time
 
+import psutil
 import pytest
-from ottu.backend import Backend, BackendCommandError
+from ottu.backend import Backend, BackendCmdOutput, BackendCmdResult
+from ottu.backend.backend import CommandRun
 from ottu.backend.builtins import BACKEND_BUILTINS
 from ottu.device import Device, DeviceInput
 from ottu.report import TestReportNotifier, TestStatus
 from ottu.test import Test
 from ottu.test_path import TestPath
 
+RUN_KWARGS = {"cwd": None, "idle_timeout": None}
+
 
 def make_test(name="check.py"):
     return Test(TestPath(name, name, None, name))
+
+
+def completed(command, returncode=0, stdout=b"", timed_out=False):
+    return CommandRun(stdout, returncode, timed_out)
+
+
+def success(name, *lines):
+    return BackendCmdOutput(name, lines, BackendCmdResult.SUCCESS, 0)
+
+
+def failure(name, *lines, returncode=1):
+    return BackendCmdOutput(name, lines, BackendCmdResult.FAILURE, returncode)
+
+
+def timeout(name, *lines, returncode=-9):
+    return BackendCmdOutput(name, lines, BackendCmdResult.TIMEOUT, returncode)
+
+
+def recording_run(commands, *, with_kwargs=False):
+    """Return a run_command that records each call and succeeds."""
+
+    def run_command(command, **kwargs):
+        commands.append((command, kwargs) if with_kwargs else command)
+        return completed(command)
+
+    return run_command
 
 
 def failing_run(output, stage_to_fail=None, fail_from=None):
@@ -30,14 +61,13 @@ def failing_run(output, stage_to_fail=None, fail_from=None):
             failing = len(calls) >= fail_from
         else:
             failing = stage_to_fail is None or len(calls) == stage_to_fail
-        if failing:
-            raise subprocess.CalledProcessError(1, command, output=output)
+        return completed(command, 1 if failing else 0, output if failing else b"")
 
     return run_command, calls
 
 
 def run_failing(backend, run_command, sleeps=None):
-    backend.run(
+    return backend.run(
         make_test("tests/hello-world.py").test_path,
         Device(name="uno"),
         run_command=run_command,
@@ -65,26 +95,16 @@ def test_backend_runs_rendered_commands():
     backend.run(
         make_test("tests/hello-world.py").test_path,
         Device(name="uno"),
-        run_command=lambda command, **kwargs: commands.append((command, kwargs)),
+        run_command=recording_run(commands, with_kwargs=True),
     )
     assert commands == [
         (
             ("arduino-cli", "compile", "--device", "uno"),
-            {
-                "cwd": None,
-                "check": True,
-                "stdout": subprocess.PIPE,
-                "stderr": subprocess.STDOUT,
-            },
+            RUN_KWARGS,
         ),
         (
             ("arduino-cli", "upload", "--name", "uno"),
-            {
-                "cwd": None,
-                "check": True,
-                "stdout": subprocess.PIPE,
-                "stderr": subprocess.STDOUT,
-            },
+            RUN_KWARGS,
         ),
     ]
 
@@ -96,10 +116,39 @@ def test_backend_renders_test_path():
     backend.run(
         make_test("tests/hello_world.ino").test_path,
         Device(name="uno"),
-        run_command=lambda command, **kwargs: commands.append(command),
+        run_command=recording_run(commands),
     )
 
     assert commands == [("arduino-cli", "compile", "tests/hello_world.ino")]
+
+
+def test_backend_run_returns_the_output_of_each_stage():
+    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    stdout = {"gcc": b"compiled\n", "flash": b"line 1\nflashed\n"}
+
+    def run_command(command, **kwargs):
+        return completed(command, stdout=stdout[command[0]])
+
+    outputs = backend.run(
+        make_test("check.py").test_path, Device(name="uno"), run_command=run_command
+    )
+
+    assert outputs == [
+        success("build", "compiled"),
+        success("program", "line 1", "flashed"),
+    ]
+
+
+def test_backend_run_returns_only_the_stages_it_ran():
+    backend = Backend.from_mapping({"program": "flash now"})
+
+    outputs = backend.run(
+        make_test("check.py").test_path,
+        Device(name="uno"),
+        run_command=recording_run([]),
+    )
+
+    assert outputs == [success("program")]
 
 
 def test_backend_notifies_observers_for_each_stage():
@@ -111,7 +160,7 @@ def test_backend_notifies_observers_for_each_stage():
         make_test("hello-world.py").test_path,
         Device(),
         notifier=TestReportNotifier((observer,)),
-        run_command=lambda command, **kwargs: None,
+        run_command=recording_run([]),
     )
 
     assert [(event.test_path.file_name, event.status) for event in observer.events] == [
@@ -149,27 +198,17 @@ def test_debug_backend_echoes_device_commands():
     backend.run(
         make_test("tests/test-device.py").test_path,
         Device(name="test-device"),
-        run_command=lambda command, **kwargs: commands.append((command, kwargs)),
+        run_command=recording_run(commands, with_kwargs=True),
     )
 
     assert commands == [
         (
             ("sh", "-c", "echo build test-device "),
-            {
-                "cwd": None,
-                "check": True,
-                "stdout": subprocess.PIPE,
-                "stderr": subprocess.STDOUT,
-            },
+            RUN_KWARGS,
         ),
         (
             ("sh", "-c", "echo program test-device"),
-            {
-                "cwd": None,
-                "check": True,
-                "stdout": subprocess.PIPE,
-                "stderr": subprocess.STDOUT,
-            },
+            RUN_KWARGS,
         ),
     ]
 
@@ -216,19 +255,14 @@ def test_backend_can_omit_build():
     backend.run(
         make_test("tests/hello-world.py").test_path,
         Device(name="uno"),
-        run_command=lambda command, **kwargs: commands.append((command, kwargs)),
+        run_command=recording_run(commands, with_kwargs=True),
     )
 
     assert backend.build is None
     assert commands == [
         (
             ("mpremote", "connect", "uno", "run", "main.py"),
-            {
-                "cwd": None,
-                "check": True,
-                "stdout": subprocess.PIPE,
-                "stderr": subprocess.STDOUT,
-            },
+            RUN_KWARGS,
         )
     ]
 
@@ -242,7 +276,7 @@ def run_commands(backend, defines=(), device=None):
     backend.run(
         make_test("tests/hello-world.py").test_path,
         device or Device(name="uno"),
-        run_command=lambda command, **kwargs: commands.append(command),
+        run_command=recording_run(commands),
         defines=defines,
     )
     return commands
@@ -346,6 +380,7 @@ def test_arduino_cli_backend_passes_defines_as_extra_flags():
         "compile",
         "-b",
         "uno",
+        "--verbose",
         "--build-property",
         "compiler.cpp.extra_flags="
         "-DOTTU_FRAMED_OUTPUT_ENABLED=1 -DOTTU_TEST_FRAME_TOKEN=abc",
@@ -353,39 +388,61 @@ def test_arduino_cli_backend_passes_defines_as_extra_flags():
     )
 
 
-def test_failed_build_error_includes_the_command_output():
+def test_arduino_cli_backend_stops_a_command_that_goes_silent():
+    """Its build is verbose, so it keeps printing while it works."""
+    backend = Backend.from_name("arduino-cli")
+    device = Device.from_input(DeviceInput(name="uno", address="/dev/ttyUSB0"))
+    commands = []
+
+    backend.run(
+        make_test("tests/hello-world.py").test_path,
+        device,
+        run_command=recording_run(commands, with_kwargs=True),
+    )
+
+    assert [kwargs["idle_timeout"] for _, kwargs in commands] == [20, 20]
+    assert "--verbose" in commands[0][0]
+
+
+def test_failed_build_is_returned_with_its_output_and_return_code():
     backend = Backend.from_mapping({"build": "gcc main.c"})
     run_command, _ = failing_run(b"main.c:3: error: expected ';'\nBuild failed\n")
 
-    with pytest.raises(BackendCommandError) as raised:
-        run_failing(backend, run_command)
+    outputs = run_failing(backend, run_command)
 
-    message = str(raised.value)
-    assert "returned non-zero exit status 1" in message
-    assert "Command output (last 2 lines):" in message
-    assert message.endswith("main.c:3: error: expected ';'\nBuild failed")
+    assert outputs == [
+        failure("build", "main.c:3: error: expected ';'", "Build failed")
+    ]
 
 
-def test_failed_command_error_is_still_a_called_process_error():
-    backend = Backend.from_mapping({"build": "gcc main.c"})
+def test_failed_command_does_not_raise():
+    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
     run_command, _ = failing_run(b"boom\n")
 
-    with pytest.raises(subprocess.CalledProcessError) as raised:
-        run_failing(backend, run_command)
-
-    assert raised.value.returncode == 1
-    assert raised.value.cmd == ("gcc", "main.c")
-    assert raised.value.output == b"boom\n"
-    assert isinstance(raised.value.__cause__, subprocess.CalledProcessError)
+    assert run_failing(backend, run_command) == [failure("build", "boom")]
 
 
-def test_failed_program_step_also_reports_its_output():
+def test_failed_command_keeps_its_real_return_code():
+    backend = Backend.from_mapping({"build": "gcc main.c"})
+
+    def run_command(command, **kwargs):
+        return completed(command, 127, b"not found\n")
+
+    assert run_failing(backend, run_command) == [
+        failure("build", "not found", returncode=127)
+    ]
+
+
+def test_failed_program_step_is_returned_after_the_successful_build():
     backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
     run_command, calls = failing_run(b"no device found\n", fail_from=2)
 
-    with pytest.raises(BackendCommandError, match="no device found"):
-        run_failing(backend, run_command)
+    outputs = run_failing(backend, run_command)
 
+    assert outputs == [
+        success("build"),
+        failure("program", "no device found"),
+    ]
     assert calls == [("gcc", "main.c")] + [("flash", "now")] * 3
 
 
@@ -394,10 +451,11 @@ def test_program_step_is_retried_until_it_succeeds():
     run_command, calls = failing_run(b"usb glitch\n", stage_to_fail=2)
     sleeps = []
 
-    run_failing(backend, run_command, sleeps)
+    outputs = run_failing(backend, run_command, sleeps)
 
     assert calls == [("gcc", "main.c"), ("flash", "now"), ("flash", "now")]
     assert sleeps == [Backend.RETRY_DELAY_SECONDS]
+    assert outputs == [success("build"), success("program")]
 
 
 def test_program_step_gives_up_after_the_configured_attempts():
@@ -405,9 +463,9 @@ def test_program_step_gives_up_after_the_configured_attempts():
     run_command, calls = failing_run(b"no device found\n")
     sleeps = []
 
-    with pytest.raises(BackendCommandError, match="no device found"):
-        run_failing(backend, run_command, sleeps)
+    outputs = run_failing(backend, run_command, sleeps)
 
+    assert outputs == [failure("program", "no device found")]
     assert calls == [("flash", "now")] * 2
     assert sleeps == [Backend.RETRY_DELAY_SECONDS]
 
@@ -417,23 +475,68 @@ def test_program_step_can_be_attempted_only_once():
     run_command, calls = failing_run(b"no device found\n")
     sleeps = []
 
-    with pytest.raises(BackendCommandError):
-        run_failing(backend, run_command, sleeps)
+    outputs = run_failing(backend, run_command, sleeps)
 
+    assert outputs == [failure("program", "no device found")]
     assert calls == [("flash", "now")]
     assert sleeps == []
 
 
-def test_build_step_is_never_retried():
+def test_build_step_is_never_retried_and_skips_programming():
     backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
     run_command, calls = failing_run(b"syntax error\n", stage_to_fail=1)
     sleeps = []
 
-    with pytest.raises(BackendCommandError, match="syntax error"):
-        run_failing(backend, run_command, sleeps)
+    outputs = run_failing(backend, run_command, sleeps)
 
+    assert outputs == [failure("build", "syntax error")]
     assert calls == [("gcc", "main.c")]
     assert sleeps == []
+
+
+def test_timed_out_build_is_returned_as_a_timeout_and_skips_programming():
+    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    calls = []
+
+    def run_command(command, **kwargs):
+        calls.append(command)
+        return completed(command, -9, b"compiling\n", timed_out=True)
+
+    outputs = run_failing(backend, run_command)
+
+    assert outputs == [timeout("build", "compiling")]
+    assert calls == [("gcc", "main.c")]
+
+
+def test_timed_out_program_step_is_retried_like_a_failure():
+    backend = Backend.from_mapping({"program": "flash now", "program_attempts": 2})
+    runs = iter(
+        [completed(("flash",), -9, b"hang\n", timed_out=True), completed(("flash",))]
+    )
+    sleeps = []
+
+    outputs = run_failing(backend, lambda command, **kwargs: next(runs), sleeps)
+
+    assert outputs == [success("program")]
+    assert sleeps == [Backend.RETRY_DELAY_SECONDS]
+
+
+def test_backend_gives_its_idle_timeout_to_every_command():
+    backend = Backend.from_mapping(
+        {"build": "gcc main.c", "program": "flash now", "idle_timeout": 30}
+    )
+    commands = []
+
+    backend.run(
+        make_test("check.py").test_path,
+        Device(name="uno"),
+        run_command=recording_run(commands, with_kwargs=True),
+    )
+
+    assert [kwargs for _, kwargs in commands] == [
+        {"cwd": None, "idle_timeout": 30},
+        {"cwd": None, "idle_timeout": 30},
+    ]
 
 
 def test_retried_program_step_is_announced_once():
@@ -469,47 +572,145 @@ def test_backend_rejects_invalid_program_attempts(attempts):
         Backend.from_mapping({"program": "flash now", "program_attempts": attempts})
 
 
-def test_failed_command_error_keeps_only_the_last_lines_of_long_output():
-    output = "\n".join(f"line {number}" for number in range(1, 51)).encode()
-    error = BackendCommandError(2, ("gcc",), output=output)
-
-    lines = str(error).splitlines()
-
-    assert "Command output (last 20 of 50 lines):" in lines
-    assert lines[-1] == "line 50"
-    assert lines[-20] == "line 31"
-    assert "line 30" not in lines
+def test_backend_has_no_idle_timeout_by_default():
+    assert Backend.from_mapping({"build": "gcc"}).idle_timeout is None
 
 
-def test_failed_command_error_without_output_is_the_plain_message():
-    for output in (None, b"", b"  \n"):
-        error = BackendCommandError(1, ("gcc",), output=output)
+@pytest.mark.parametrize("seconds", [30, 0.5])
+def test_backend_loads_the_idle_timeout(seconds):
+    backend = Backend.from_mapping({"build": "gcc", "idle_timeout": seconds})
 
-        assert str(error) == str(subprocess.CalledProcessError(1, ("gcc",)))
-
-
-def test_failed_command_error_decodes_invalid_bytes():
-    error = BackendCommandError(1, ("gcc",), output=b"bad \xff byte\n")
-
-    assert str(error).endswith("bad \ufffd byte")
+    assert backend.idle_timeout == seconds
 
 
-def test_failed_command_error_accepts_text_output():
-    error = BackendCommandError(1, ("gcc",), output="already text\n")
+@pytest.mark.parametrize("seconds", [0, -1, "30", True, [1]])
+def test_backend_rejects_an_invalid_idle_timeout(seconds):
+    with pytest.raises(ValueError, match="idle_timeout"):
+        Backend.from_mapping({"build": "gcc", "idle_timeout": seconds})
 
-    assert str(error).endswith("already text")
+
+def test_cmd_output_keeps_the_name_lines_and_return_code():
+    output = BackendCmdOutput.from_output("build", b"\nfirst\nsecond\n\n", 2)
+
+    assert output == failure("build", "first", "second", returncode=2)
 
 
-def test_failed_command_error_survives_pickling():
-    """Suite workers are processes, so the error must cross a pickle boundary."""
-    error = BackendCommandError(3, ("gcc", "main.c"), output=b"oops\n")
+@pytest.mark.parametrize(
+    ("returncode", "result"),
+    [
+        (0, BackendCmdResult.SUCCESS),
+        (1, BackendCmdResult.FAILURE),
+        (127, BackendCmdResult.FAILURE),
+        (-9, BackendCmdResult.FAILURE),
+    ],
+)
+def test_cmd_output_result_is_success_only_for_a_zero_return_code(returncode, result):
+    output = BackendCmdOutput.from_output("build", b"", returncode)
 
-    restored = pickle.loads(pickle.dumps(error))
+    assert output.result is result
+    assert output.returncode == returncode
 
-    assert isinstance(restored, BackendCommandError)
-    assert restored.returncode == 3
-    assert restored.cmd == ("gcc", "main.c")
-    assert str(restored) == str(error)
+
+@pytest.mark.parametrize("captured", [None, b"", "  \n"])
+def test_cmd_output_without_output_has_no_lines(captured):
+    assert BackendCmdOutput.from_output("build", captured, 0).lines == ()
+
+
+def test_cmd_output_decodes_invalid_bytes_and_accepts_text():
+    assert BackendCmdOutput.from_output("build", b"bad \xff byte", 1).lines == (
+        "bad \ufffd byte",
+    )
+    assert BackendCmdOutput.from_output("build", "already text\n", 1).lines == (
+        "already text",
+    )
+
+
+def test_cmd_output_of_a_killed_command_is_a_timeout_whatever_its_return_code():
+    output = BackendCmdOutput.from_output("build", b"partial\n", -9, timed_out=True)
+
+    assert output == timeout("build", "partial")
+
+
+def python_command(code):
+    return [sys.executable, "-u", "-c", code]
+
+
+# The idle clock starts when the command launches, so the limit must outlast a
+# slow interpreter start-up on a loaded machine.
+IDLE_LIMIT = 2.0
+
+
+def test_command_run_captures_output_and_return_code():
+    run = CommandRun.run(python_command("import sys; print('boom'); sys.exit(3)"))
+
+    assert run == CommandRun(b"boom\n", 3, False)
+
+
+def test_command_run_kills_a_silent_command_and_keeps_its_output():
+    run = CommandRun.run(
+        python_command("import time; print('start'); time.sleep(30)"),
+        idle_timeout=IDLE_LIMIT,
+    )
+
+    assert run.timed_out
+    assert run.stdout == b"start\n"
+    assert run.returncode != 0
+
+
+def test_command_run_does_not_stop_a_slow_command_that_keeps_printing():
+    # It runs for longer than the idle limit, but is never silent for that long.
+    run = CommandRun.run(
+        python_command(
+            "import time, sys\n"
+            "for _ in range(12):\n"
+            "    sys.stdout.write('.'); sys.stdout.flush(); time.sleep(0.25)\n"
+        ),
+        idle_timeout=IDLE_LIMIT,
+    )
+
+    assert not run.timed_out
+    assert run.returncode == 0
+    assert run.stdout == b"." * 12
+
+
+def test_command_run_without_idle_timeout_waits_for_a_silent_command():
+    run = CommandRun.run(python_command("import time; time.sleep(1); print('done')"))
+
+    assert run == CommandRun(b"done\n", 0, False)
+
+
+def process_is_running(pid):
+    try:
+        return psutil.Process(pid).status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+
+
+def test_command_run_kills_the_processes_the_command_started():
+    child = "import time; time.sleep(30)"
+    run = CommandRun.run(
+        python_command(
+            "import subprocess, sys, time\n"
+            f"child = subprocess.Popen([sys.executable, '-c', {child!r}])\n"
+            "print(child.pid)\n"
+            "time.sleep(30)\n"
+        ),
+        idle_timeout=IDLE_LIMIT,
+    )
+
+    child_pid = int(run.stdout)
+    assert run.timed_out
+    deadline = time.monotonic() + 5
+    while process_is_running(child_pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not process_is_running(child_pid)
+
+
+def test_kill_ignores_a_process_that_already_ended():
+    process = subprocess.Popen(python_command("pass"))
+    process.wait()
+
+    CommandRun._kill(process)
 
 
 def test_backend_rejects_empty_definition():
