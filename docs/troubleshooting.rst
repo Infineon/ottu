@@ -89,10 +89,14 @@ Configuration errors
 Build or flash fails
 --------------------
 
-When the backend command fails, ottu shows its exit status and the last 20 lines of
-its output. Run the same command by hand to investigate. For ``arduino-cli``,
-check that the core of the board is installed and that ``name`` is a valid
-fully qualified board name.
+When the build or flash command fails, ottu does not stop and does not show the
+output of the command, and the steps after it are not run. Run the same command
+by hand to investigate. For ``arduino-cli``, check that the core of the board is
+installed and that ``name`` is a valid fully qualified board name.
+
+A command that prints nothing for ``idle_timeout`` seconds is killed and counts
+as failed. If a step is slow without printing, give it a longer ``idle_timeout``
+in the backend file (see :doc:`/user-guide/backends`).
 
 A ``KeyError`` naming a placeholder, such as ``'name'``
    A backend command uses a placeholder that has no value, for example

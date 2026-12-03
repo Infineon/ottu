@@ -159,8 +159,8 @@ Exit status
    results: tests that fail still give ``0``.
 
 ``1``
-   An error stopped the command, for example no connected device, an invalid
-   file or a failing build.
+   An error stopped the command, for example no connected device or an invalid
+   file.
 
 ``2``
    The command line is invalid, such as an unknown option or a malformed value.
