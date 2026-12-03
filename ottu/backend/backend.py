@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import os
+import queue
 import shlex
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass
+from enum import IntEnum
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import IO, Any, ClassVar, cast
 
+import psutil
 import yaml
 
 from ottu.backend.builtins import BACKEND_BUILTINS
@@ -19,30 +25,116 @@ from ottu.report import TestReport, TestReportNotifier, TestStatus
 from ottu.test_path import TestPath
 
 
-class BackendCommandError(subprocess.CalledProcessError):
-    """A backend command failed; its message ends with the command's output.
+class BackendCmdResult(IntEnum):
+    """Outcome of a backend command execution."""
 
-    This is a ``CalledProcessError`` with the same constructor, so existing
-    handlers and attributes keep working; only the message gains the last lines
-    of the output, which is otherwise captured and lost.
-    """
+    SUCCESS = 0
+    FAILURE = 1
+    TIMEOUT = 2
 
-    OUTPUT_TAIL_LINES = 20
 
-    def __str__(self) -> str:
-        message = super().__str__()
-        output = self.output if self.output is not None else b""
+@dataclass(frozen=True)
+class BackendCmdOutput:
+    """The name, output lines, outcome and return code of one backend subprocess."""
+
+    name: str
+    lines: tuple[str, ...]
+    result: BackendCmdResult
+    returncode: int
+
+    @classmethod
+    def from_output(
+        cls,
+        name: str,
+        output: str | bytes | None,
+        returncode: int,
+        *,
+        timed_out: bool = False,
+    ) -> BackendCmdOutput:
+        """Split captured subprocess output into lines.
+
+        A command that was killed for being idle is a timeout. Otherwise only a
+        zero return code is a success. Invalid bytes are replaced, so decoding
+        never raises while a failure is being reported.
+        """
         if isinstance(output, bytes):
             output = output.decode(errors="replace")
-        lines = str(output).strip().splitlines()
-        if not lines:
-            return message
-        tail = lines[-self.OUTPUT_TAIL_LINES :]
-        omitted = len(lines) - len(tail)
-        heading = f"Command output (last {len(tail)} lines):"
-        if omitted:
-            heading = f"Command output (last {len(tail)} of {len(lines)} lines):"
-        return "\n".join([message, heading, *tail])
+        if timed_out:
+            result = BackendCmdResult.TIMEOUT
+        elif returncode == 0:
+            result = BackendCmdResult.SUCCESS
+        else:
+            result = BackendCmdResult.FAILURE
+        return cls(name, tuple((output or "").strip().splitlines()), result, returncode)
+
+
+@dataclass(frozen=True)
+class CommandRun:
+    """What a backend subprocess left behind: its combined output and exit."""
+
+    stdout: bytes
+    returncode: int
+    timed_out: bool = False
+
+    @staticmethod
+    def run(
+        command: Sequence[str],
+        *,
+        cwd: str | Path | None = None,
+        idle_timeout: float | None = None,
+    ) -> CommandRun:
+        """Run a command, capture its output, and kill it if it goes idle.
+
+        A command is idle when it prints nothing for ``idle_timeout`` seconds;
+        any output restarts the wait, so a slow but working command is never
+        stopped. Without ``idle_timeout`` the command may run for as long as it
+        needs. A killed command is reported as timed out, with the output it
+        printed.
+        """
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+        )
+        pipe = cast(IO[bytes], process.stdout)
+        output: queue.Queue[bytes] = queue.Queue()
+
+        def read() -> None:
+            # os.read returns what is available, so output without a newline counts.
+            while chunk := os.read(pipe.fileno(), 4096):
+                output.put(chunk)
+            output.put(b"")
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        chunks: list[bytes] = []
+        timed_out = False
+        while True:
+            try:
+                chunk = output.get(timeout=idle_timeout)
+            except queue.Empty:
+                timed_out = True
+                CommandRun._kill(process)
+                break
+            if not chunk:
+                break
+            chunks.append(chunk)
+        process.wait()
+        reader.join(1.0)
+        pipe.close()
+        return CommandRun(b"".join(chunks), process.returncode, timed_out)
+
+    @staticmethod
+    def _kill(process: subprocess.Popen[bytes]) -> None:
+        """Kill a command and every process it started, on any operating system."""
+        with suppress(psutil.NoSuchProcess):
+            parent = psutil.Process(process.pid)
+            # List the children first: killing the parent would orphan them.
+            tree = [*parent.children(recursive=True), parent]
+            for member in tree:
+                with suppress(psutil.NoSuchProcess):
+                    member.kill()
 
 
 @dataclass(frozen=True)
@@ -55,13 +147,18 @@ class Backend:
 
     Programming a device can fail for transient reasons, such as a dropped USB
     transfer, so the program command is attempted up to ``program_attempts``
-    times before its failure is raised. The build command is never retried.
+    times before its failure is returned. The build command is never retried.
+
+    A command that prints nothing for ``idle_timeout`` seconds is killed and
+    reported as a timeout. Output restarts the wait, so long builds that keep
+    printing are not stopped. Without it, a command may stay silent forever.
     """
 
     build: tuple[str, ...] | None = None
     program: tuple[str, ...] | None = None
     define_prefix: str = "-D"
     program_attempts: int = 3
+    idle_timeout: float | None = None
 
     RETRY_DELAY_SECONDS: ClassVar[float] = 1.0
 
@@ -108,10 +205,18 @@ class Backend:
         program_attempts = raw_steps.get("program_attempts", cls.program_attempts)
         if type(program_attempts) is not int or program_attempts < 1:
             raise ValueError("Backend 'program_attempts' must be a positive integer.")
+        idle_timeout = raw_steps.get("idle_timeout", cls.idle_timeout)
+        if idle_timeout is not None and (
+            isinstance(idle_timeout, bool)
+            or not isinstance(idle_timeout, int | float)
+            or idle_timeout <= 0
+        ):
+            raise ValueError("Backend 'idle_timeout' must be a positive number.")
         return cls(
             **commands,
             define_prefix=define_prefix,
             program_attempts=program_attempts,
+            idle_timeout=idle_timeout,
         )
 
     @staticmethod
@@ -128,25 +233,29 @@ class Backend:
         device: Device,
         *,
         working_dir: str | Path | None = None,
-        run_command: Callable[..., Any] = subprocess.run,
+        run_command: Callable[..., CommandRun] = CommandRun.run,
         notifier: TestReportNotifier | None = None,
         defines: Sequence[str] = (),
         sleep: Callable[[float], None] = time.sleep,
-    ) -> None:
+    ) -> list[BackendCmdOutput]:
         """Run backend commands for a resolved device.
 
-        Each stage is announced through the notifier, if given.
+        Each stage is announced through the notifier, if given, and returns the
+        output of its command, in order.
         ``defines`` are bare ``NAME=value`` strings for the build step only. They
         fill the ``{defines}`` placeholder, and a build command without it
-        ignores them. A failed program command is retried, pausing between
-        attempts, and only its last failure is raised.
+        ignores them. A failed or timed out program command is retried, pausing
+        between attempts. A command that still fails is not raised: its output,
+        with the failing result, ends the returned list and later stages are
+        skipped.
         """
         variables = device.backend_variables()
         variables.setdefault("device", "")
         variables["test_path"] = str(test_path.absolute_path)
-        for configured_command, status, step_defines, attempts in (
-            (self.build, TestStatus.BUILDING, defines, 1),
-            (self.program, TestStatus.FLASHING, (), self.program_attempts),
+        outputs: list[BackendCmdOutput] = []
+        for name, configured_command, status, step_defines, attempts in (
+            ("build", self.build, TestStatus.BUILDING, defines, 1),
+            ("program", self.program, TestStatus.FLASHING, (), self.program_attempts),
         ):
             if configured_command is None:
                 continue
@@ -154,21 +263,25 @@ class Backend:
             if notifier is not None:
                 notifier.notify(TestReport(test_path, status, device=device))
             for attempt in range(1, attempts + 1):
-                try:
-                    run_command(
-                        command,
-                        cwd=working_dir,
-                        check=True,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                    )
-                    break
-                except subprocess.CalledProcessError as error:
-                    if attempt == attempts:
-                        raise BackendCommandError(
-                            error.returncode, error.cmd, error.output, error.stderr
-                        ) from error
+                completed = run_command(
+                    command,
+                    cwd=working_dir,
+                    idle_timeout=self.idle_timeout,
+                )
+                output = BackendCmdOutput.from_output(
+                    name,
+                    completed.stdout,
+                    completed.returncode,
+                    timed_out=completed.timed_out,
+                )
+                if output.result != BackendCmdResult.SUCCESS and attempt < attempts:
                     sleep(self.RETRY_DELAY_SECONDS)
+                    continue
+                outputs.append(output)
+                break
+            if outputs[-1].result != BackendCmdResult.SUCCESS:
+                break
+        return outputs
 
     def _render(
         self,
