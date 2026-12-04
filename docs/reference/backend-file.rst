@@ -42,15 +42,12 @@ Keys
        for this long are killed and fail with a timeout. Any output restarts
        the wait. Default: no timeout.
 
-Each non-reserved top-level key names a command, and its mapping value is
-executed in declaration order. A command string is split into arguments like a
+Every top-level key except ``define_prefix`` and ``idle_timeout`` names a
+command, and its value must be a mapping with at least a ``command``. Commands
+run in declaration order. A command string is split into arguments like a
 shell does. A failed command stops the sequence. Each command retries failures
 and timeouts up to its configured attempt count, waiting one second between
 attempts.
-
-The former ``build``/``program`` format remains supported. Its
-``program_attempts`` setting maps to the legacy ``program`` command's retries;
-other legacy commands run once.
 
 Placeholders
 ------------
