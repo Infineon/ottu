@@ -11,7 +11,7 @@ from rich.table import Table
 from rich.text import Text
 
 from ottu.device import Device
-from ottu.output import TestOutput, TestResult
+from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.report import SuiteReport, TestReport, TestStatus
 from ottu.test_path import TestPath
 
@@ -134,7 +134,9 @@ class CliOutput:
             test_path,
             TestStatus(status),
             device=device,
-            output=TestOutput((), TestResult(result)) if result is not None else None,
+            output=DeviceOutput((), DeviceOutputResult(result))
+            if result is not None
+            else None,
         )
         self._update_report(report)
 
@@ -216,9 +218,9 @@ class CliOutput:
         summary = [
             f"{count} {label}"
             for result, label in (
-                (TestResult.PASS, "passed"),
-                (TestResult.FAIL, "failed"),
-                (TestResult.UNVERIFIED, "unverified"),
+                (DeviceOutputResult.PASS, "passed"),
+                (DeviceOutputResult.FAIL, "failed"),
+                (DeviceOutputResult.UNVERIFIED, "unverified"),
                 (None, "incomplete"),
             )
             if (count := sum(item is result for item in results)) > 0

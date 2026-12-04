@@ -3,7 +3,7 @@
 import queue
 from pathlib import Path
 
-from ottu.output import TestOutput, TestResult
+from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.report import (
     QueueTestReportObserver,
     QueueTestReportRelay,
@@ -19,14 +19,14 @@ def make_report(status, result=None):
     return TestReport(
         TestPath("check.py", "check.py", None, "check.py"),
         status,
-        output=TestOutput((), result) if result is not None else None,
+        output=DeviceOutput((), result) if result is not None else None,
     )
 
 
 def test_report_passes_only_with_passing_result():
-    assert make_report(TestStatus.DONE, TestResult.PASS).passed
-    assert not make_report(TestStatus.DONE, TestResult.FAIL).passed
-    assert not make_report(TestStatus.DONE, TestResult.UNVERIFIED).passed
+    assert make_report(TestStatus.DONE, DeviceOutputResult.PASS).passed
+    assert not make_report(TestStatus.DONE, DeviceOutputResult.FAIL).passed
+    assert not make_report(TestStatus.DONE, DeviceOutputResult.UNVERIFIED).passed
 
 
 def test_report_without_result_has_not_passed():
@@ -34,9 +34,12 @@ def test_report_without_result_has_not_passed():
 
 
 def test_report_result_comes_from_its_output():
-    assert make_report(TestStatus.DONE, TestResult.FAIL).result is TestResult.FAIL
-    assert make_report(TestStatus.DONE, TestResult.UNVERIFIED).result is (
-        TestResult.UNVERIFIED
+    assert (
+        make_report(TestStatus.DONE, DeviceOutputResult.FAIL).result
+        is DeviceOutputResult.FAIL
+    )
+    assert make_report(TestStatus.DONE, DeviceOutputResult.UNVERIFIED).result is (
+        DeviceOutputResult.UNVERIFIED
     )
 
 
@@ -48,7 +51,7 @@ def test_report_has_no_result_while_its_output_is_not_judged():
     report = TestReport(
         TestPath("check.py", "check.py", None, "check.py"),
         TestStatus.EXECUTING,
-        output=TestOutput(("partial",)),
+        output=DeviceOutput(("partial",)),
     )
 
     assert report.result is None
@@ -148,8 +151,8 @@ def test_output_exporter_saves_test_output_under_relative_path(tmp_path):
     report = TestReport(
         test_path,
         TestStatus.DONE,
-        output=TestOutput(
-            ("6 Tests 1 Failures 0 Ignored\n", "FAIL\n"), TestResult.FAIL
+        output=DeviceOutput(
+            ("6 Tests 1 Failures 0 Ignored\n", "FAIL\n"), DeviceOutputResult.FAIL
         ),
     )
 
@@ -175,7 +178,7 @@ def test_output_exporter_uses_test_dirs_from_project_config(tmp_path):
             "ap.ino",
         ),
         TestStatus.DONE,
-        output=TestOutput(("OK\n",), TestResult.PASS),
+        output=DeviceOutput(("OK\n",), DeviceOutputResult.PASS),
     )
 
     TestOutputExporter(tmp_path, tmp_path).report_changed(report)
@@ -194,7 +197,7 @@ def test_output_exporter_uses_project_relative_path_outside_working_dir(tmp_path
             "check.py",
         ),
         TestStatus.DONE,
-        output=TestOutput(("FAIL\n",), TestResult.FAIL),
+        output=DeviceOutput(("FAIL\n",), DeviceOutputResult.FAIL),
     )
 
     TestOutputExporter(tmp_path).report_changed(report)
@@ -209,7 +212,9 @@ def test_output_exporter_keeps_one_line_per_stripped_output_line(tmp_path):
     report = TestReport(
         test_path,
         TestStatus.DONE,
-        output=TestOutput(("TEST(a) PASS", "kept\r\n", "OK"), TestResult.PASS),
+        output=DeviceOutput(
+            ("TEST(a) PASS", "kept\r\n", "OK"), DeviceOutputResult.PASS
+        ),
     )
 
     TestOutputExporter(tmp_path).report_changed(report)
@@ -232,7 +237,7 @@ def test_output_exporter_uses_test_dir_of_a_separate_project_root(tmp_path):
             "check.py",
         ),
         TestStatus.DONE,
-        output=TestOutput(("OK\n",), TestResult.PASS),
+        output=DeviceOutput(("OK\n",), DeviceOutputResult.PASS),
     )
 
     TestOutputExporter(working_dir, project).report_changed(report)
@@ -250,7 +255,7 @@ def test_output_exporter_ignores_incomplete_reports(tmp_path):
         TestReport(
             test_path,
             TestStatus.EXECUTING,
-            output=TestOutput(("partial\n",), TestResult.UNVERIFIED),
+            output=DeviceOutput(("partial\n",), DeviceOutputResult.UNVERIFIED),
         )
     )
     exporter.report_changed(TestReport(test_path, TestStatus.DONE))
@@ -267,7 +272,7 @@ def test_output_exporter_falls_back_to_file_name_outside_working_dir(tmp_path):
             "check.py",
         ),
         TestStatus.DONE,
-        output=TestOutput(("OK\n",), TestResult.PASS),
+        output=DeviceOutput(("OK\n",), DeviceOutputResult.PASS),
     )
 
     TestOutputExporter(tmp_path).report_changed(report)
@@ -284,7 +289,7 @@ def test_output_exporter_replaces_absolute_relative_path_with_file_name(tmp_path
             "check.py",
         ),
         TestStatus.DONE,
-        output=TestOutput(("OK\n",), TestResult.PASS),
+        output=DeviceOutput(("OK\n",), DeviceOutputResult.PASS),
     )
 
     TestOutputExporter(tmp_path).report_changed(report)
@@ -296,7 +301,7 @@ def test_output_exporter_writes_empty_file_for_empty_output(tmp_path):
     report = TestReport(
         TestPath(tmp_path / "check.py", Path("check.py"), None, "check.py"),
         TestStatus.DONE,
-        output=TestOutput((), TestResult.UNVERIFIED),
+        output=DeviceOutput((), DeviceOutputResult.UNVERIFIED),
     )
 
     TestOutputExporter(tmp_path).report_changed(report)
@@ -319,7 +324,7 @@ def test_output_exporter_places_results_in_first_configured_test_dir(tmp_path):
             "check.py",
         ),
         TestStatus.DONE,
-        output=TestOutput(("OK\n",), TestResult.PASS),
+        output=DeviceOutput(("OK\n",), DeviceOutputResult.PASS),
     )
 
     TestOutputExporter(tmp_path, tmp_path).report_changed(report)

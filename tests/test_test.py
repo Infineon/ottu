@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 from ottu.backend import Backend
 from ottu.device import Device, DeviceAccessSerial, DeviceInput
-from ottu.output import (
-    OutputParserType,
-    TestOutput,
-    TestOutputOpts,
-    TestOutputParser,
-    TestResult,
+from ottu.device_output import (
+    DeviceOutput,
+    DeviceOutputOpts,
+    DeviceOutputParser,
+    DeviceOutputParserType,
+    DeviceOutputResult,
 )
 from ottu.report import TestReportNotifier, TestStatus
 from ottu.test import Test, TestOpts
@@ -120,9 +120,9 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
 
     class Output:
         def parse(self, connection):
-            return TestOutput(("FAIL",), TestResult.FAIL)
+            return DeviceOutput(("FAIL",), DeviceOutputResult.FAIL)
 
-    monkeypatch.setattr(TestOutputParser, "parse", Output().parse)
+    monkeypatch.setattr(DeviceOutputParser, "parse", Output().parse)
 
     report = Test(
         test_path,
@@ -131,9 +131,9 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
     ).run()
 
     assert report.status is TestStatus.DONE
-    assert report.result is TestResult.FAIL
+    assert report.result is DeviceOutputResult.FAIL
     assert not report.passed
-    assert report.output == TestOutput(("FAIL",), TestResult.FAIL)
+    assert report.output == DeviceOutput(("FAIL",), DeviceOutputResult.FAIL)
 
 
 def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
@@ -158,7 +158,7 @@ def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
         ("check.py", TestStatus.CONNECTING),
         ("check.py", TestStatus.DONE),
     ]
-    assert [event.result for event in events] == [None, TestResult.PASS]
+    assert [event.result for event in events] == [None, DeviceOutputResult.PASS]
 
 
 def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
@@ -171,9 +171,9 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
     class Output:
         def parse(self, connection):
             events.append(connection)
-            return TestOutput(("PASS",), TestResult.PASS)
+            return DeviceOutput(("PASS",), DeviceOutputResult.PASS)
 
-    monkeypatch.setattr(TestOutputParser, "parse", Output().parse)
+    monkeypatch.setattr(DeviceOutputParser, "parse", Output().parse)
 
     class Observer:
         def report_changed(self, report):
@@ -200,8 +200,8 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
 
     assert len(events) == 1
     assert events[0] is not None
-    assert report.output == TestOutput(("PASS",), TestResult.PASS)
-    assert report.result is TestResult.PASS
+    assert report.output == DeviceOutput(("PASS",), DeviceOutputResult.PASS)
+    assert report.result is DeviceOutputResult.PASS
     assert statuses == [
         TestStatus.CONNECTING,
         TestStatus.EXECUTING,
@@ -242,16 +242,16 @@ def test_test_run_uses_expected_output_file(monkeypatch, tmp_path):
         backend=backend,
     ).run()
 
-    assert report.output == TestOutput(("ready\n", "PASS\n"), TestResult.PASS)
+    assert report.output == DeviceOutput(("ready\n", "PASS\n"), DeviceOutputResult.PASS)
 
 
 @pytest.mark.parametrize(
     ("lines", "result"),
     [
-        ([b"6 Tests 0 Failures 0 Ignored\n", b"OK\n"], TestResult.PASS),
-        ([b"6 Tests 1 Failures 0 Ignored\n", b"FAIL\n"], TestResult.FAIL),
-        ([b"ready\n"], TestResult.UNVERIFIED),
-        ([], TestResult.UNVERIFIED),
+        ([b"6 Tests 0 Failures 0 Ignored\n", b"OK\n"], DeviceOutputResult.PASS),
+        ([b"6 Tests 1 Failures 0 Ignored\n", b"FAIL\n"], DeviceOutputResult.FAIL),
+        ([b"ready\n"], DeviceOutputResult.UNVERIFIED),
+        ([], DeviceOutputResult.UNVERIFIED),
     ],
 )
 def test_test_run_detects_unity_output_without_expected_file(
@@ -282,7 +282,7 @@ def test_test_run_detects_unity_output_without_expected_file(
 
     report = Test(
         test_path,
-        options=TestOpts(output=TestOutputOpts(idle_timeout=0)),
+        options=TestOpts(output=DeviceOutputOpts(idle_timeout=0)),
         device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
         backend=backend,
     ).run()
@@ -303,8 +303,8 @@ def test_test_run_without_connection_passes(monkeypatch, tmp_path):
 
     report = Test(test_path, device=Device(), backend=backend).run()
 
-    assert report.output == TestOutput((), TestResult.PASS)
-    assert report.result is TestResult.PASS
+    assert report.output == DeviceOutput((), DeviceOutputResult.PASS)
+    assert report.result is DeviceOutputResult.PASS
 
 
 def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path):
@@ -312,17 +312,17 @@ def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
     backend = Backend.from_mapping({"program": "echo program"})
     parser_opts = []
-    create = TestOutputParser.create
+    create = DeviceOutputParser.create
 
     def spy(path, opts=None, **kwargs):
         parser_opts.append(opts)
         return create(path, opts, **kwargs)
 
-    monkeypatch.setattr(TestOutputParser, "create", spy)
+    monkeypatch.setattr(DeviceOutputParser, "create", spy)
     monkeypatch.setattr(
-        TestOutputParser,
+        DeviceOutputParser,
         "parse",
-        lambda self, connection: TestOutput(("PASS",), TestResult.PASS),
+        lambda self, connection: DeviceOutput(("PASS",), DeviceOutputResult.PASS),
     )
     monkeypatch.setattr(
         DeviceAccessSerial,
@@ -352,13 +352,13 @@ def test_test_run_creates_the_parser_before_the_backend_runs(monkeypatch, tmp_pa
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
     backend = Backend.from_mapping({"program": "echo program"})
     events = []
-    create = TestOutputParser.create
+    create = DeviceOutputParser.create
 
     def spy(path, opts=None, **kwargs):
         events.append("parser")
         return create(path, opts, **kwargs)
 
-    monkeypatch.setattr(TestOutputParser, "create", spy)
+    monkeypatch.setattr(DeviceOutputParser, "create", spy)
     monkeypatch.setattr(
         Backend,
         "run",
@@ -388,7 +388,7 @@ def test_test_run_fails_before_building_when_no_parser_can_be_created(
         "run",
         lambda _backend, _test_path, _device, **kwargs: built.append(True),
     )
-    options = TestOpts(output=TestOutputOpts(parser=OutputParserType.EXP_MATCH))
+    options = TestOpts(output=DeviceOutputOpts(parser=DeviceOutputParserType.EXP_MATCH))
 
     with pytest.raises(FileNotFoundError, match="No expected-output file"):
         Test(
@@ -411,14 +411,14 @@ def test_test_run_passes_the_parsers_build_defines_to_the_backend(
     backend = Backend.from_mapping({"program": "echo program"})
     calls = []
     parsers = []
-    create = TestOutputParser.create
+    create = DeviceOutputParser.create
 
     def spy(path, opts=None, **kwargs):
         parser = create(path, opts, **kwargs)
         parsers.append(parser)
         return parser
 
-    monkeypatch.setattr(TestOutputParser, "create", spy)
+    monkeypatch.setattr(DeviceOutputParser, "create", spy)
     monkeypatch.setattr(
         Backend,
         "run",
@@ -443,7 +443,7 @@ def test_test_run_skips_output_for_name_only_device(monkeypatch, tmp_path):
         def parse(self, connection):
             raise AssertionError("serial output should not run")
 
-    monkeypatch.setattr(TestOutputParser, "parse", Output().parse)
+    monkeypatch.setattr(DeviceOutputParser, "parse", Output().parse)
 
     monkeypatch.setattr(
         Backend,

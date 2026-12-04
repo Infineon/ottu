@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ottu.cli.output import CliOutput
 from ottu.device import Device, DeviceInput
-from ottu.output import TestOutput, TestResult
+from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.report import SuiteReport, TestReport, TestStatus
 from ottu.test import Test
 from ottu.test_path import TestPath
@@ -24,12 +24,12 @@ def make_report(name, result, device=None):
         test.test_path,
         TestStatus.DONE,
         device=test.device,
-        output=TestOutput((), result),
+        output=DeviceOutput((), result),
     )
 
 
 def test_test_report_prints_pass(capsys):
-    CliOutput.report(make_report("check.py", TestResult.PASS))
+    CliOutput.report(make_report("check.py", DeviceOutputResult.PASS))
 
     output = capsys.readouterr().out
     assert "check.py" in output
@@ -37,7 +37,7 @@ def test_test_report_prints_pass(capsys):
 
 
 def test_test_report_prints_fail(capsys):
-    CliOutput.report(make_report("check.py", TestResult.FAIL))
+    CliOutput.report(make_report("check.py", DeviceOutputResult.FAIL))
 
     output = capsys.readouterr().out
     assert "check.py" in output
@@ -65,7 +65,7 @@ def test_suite_skipped_prints_the_suite_name_and_status():
 
 
 def test_test_report_prints_unverified(capsys):
-    CliOutput.report(make_report("check.py", TestResult.UNVERIFIED))
+    CliOutput.report(make_report("check.py", DeviceOutputResult.UNVERIFIED))
 
     output = capsys.readouterr().out
     assert "check.py" in output
@@ -73,7 +73,7 @@ def test_test_report_prints_unverified(capsys):
 
 
 def test_unverified_report_is_yellow():
-    report = make_report("check.py", TestResult.UNVERIFIED)
+    report = make_report("check.py", DeviceOutputResult.UNVERIFIED)
 
     text = CliOutput._report_text(report, CliOutput._column_widths([report]))
 
@@ -83,8 +83,8 @@ def test_unverified_report_is_yellow():
 def test_report_all_prints_each_report(capsys):
     CliOutput.report_all(
         [
-            make_report("first.py", TestResult.PASS),
-            make_report("second.py", TestResult.FAIL),
+            make_report("first.py", DeviceOutputResult.PASS),
+            make_report("second.py", DeviceOutputResult.FAIL),
         ]
     )
 
@@ -94,7 +94,7 @@ def test_report_all_prints_each_report(capsys):
 
 
 def test_report_changed_renders_the_report(capsys):
-    CliOutput().report_changed(make_report("check.py", TestResult.PASS))
+    CliOutput().report_changed(make_report("check.py", DeviceOutputResult.PASS))
 
     assert "PASS" in capsys.readouterr().out
 
@@ -114,10 +114,10 @@ def test_report_all_sizes_columns_to_longest_report():
     output = StringIO()
     CliOutput.report_all(
         [
-            make_report("short.py", TestResult.PASS, device="one"),
+            make_report("short.py", DeviceOutputResult.PASS, device="one"),
             make_report(
                 "hello-universe.ino",
-                TestResult.FAIL,
+                DeviceOutputResult.FAIL,
                 device="infineon:psoc6:cy8ckit_062s2_ai",
             ),
         ],
@@ -128,17 +128,17 @@ def test_report_all_sizes_columns_to_longest_report():
     assert "hello-universe.ino" in output.getvalue()
     widths = CliOutput._column_widths(
         [
-            make_report("short.py", TestResult.PASS, device="one"),
+            make_report("short.py", DeviceOutputResult.PASS, device="one"),
             make_report(
                 "hello-universe.ino",
-                TestResult.FAIL,
+                DeviceOutputResult.FAIL,
                 device="infineon:psoc6:cy8ckit_062s2_ai",
             ),
         ]
     )
     assert len(widths) == 2
     text = CliOutput._report_text(
-        make_report("short.py", TestResult.PASS, device="one"), widths
+        make_report("short.py", DeviceOutputResult.PASS, device="one"), widths
     ).plain
     assert text.endswith("PASS")
     assert text == "short.py" + " " * (widths[0] - len("short.py") + 2) + "PASS"
@@ -229,7 +229,7 @@ def test_progress_keeps_spinner_across_execution_stages(monkeypatch):
     assert spinner is not None
     assert spinner.name == "dots6"
     assert progress._reports[0].status is TestStatus.DONE
-    assert progress._reports[0].result is TestResult.PASS
+    assert progress._reports[0].result is DeviceOutputResult.PASS
     assert len(events[2][1].rows) == 1
     assert [event[0] for event in events] == [
         "create",
@@ -387,7 +387,7 @@ def test_report_devices_indexes_test_and_omits_device_from_result():
             test_path,
             TestStatus.DONE,
             device=device,
-            output=TestOutput((), TestResult.PASS),
+            output=DeviceOutput((), DeviceOutputResult.PASS),
         )
     )
     cli_output.finish()

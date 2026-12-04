@@ -15,7 +15,7 @@ from ottu.cli.parse import (
     parse_test_path_input,
 )
 from ottu.device import Device, DeviceInput
-from ottu.output import TestOutputOpts, TestOutputParser
+from ottu.device_output import DeviceOutputOpts, DeviceOutputParser
 from ottu.plan import Plan
 from ottu.suite import (
     RoleCount,
@@ -45,14 +45,14 @@ def fake_devices_are_connected(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_idle_wait(monkeypatch):
     """Stop reading device output at once when a fake device stays silent."""
-    create = TestOutputParser.create
+    create = DeviceOutputParser.create
 
     def create_without_idle_wait(test_path, opts=None, **kwargs):
-        opts = opts if opts is not None else TestOutputOpts()
+        opts = opts if opts is not None else DeviceOutputOpts()
         return create(test_path, replace(opts, idle_timeout=0), **kwargs)
 
     monkeypatch.setattr(
-        TestOutputParser, "create", staticmethod(create_without_idle_wait)
+        DeviceOutputParser, "create", staticmethod(create_without_idle_wait)
     )
 
 
@@ -199,7 +199,7 @@ def test_run_resolves_working_directory_test(project):
 
 
 def test_run_writes_captured_output_to_results_directory(project, monkeypatch):
-    from ottu.output import TestOutput, TestOutputParser, TestResult
+    from ottu.device_output import DeviceOutput, DeviceOutputParser, DeviceOutputResult
 
     root, _ = project
     test_file = root / "tests" / "check.py"
@@ -210,10 +210,10 @@ def test_run_writes_captured_output_to_results_directory(project, monkeypatch):
         lambda self: type("Connection", (), {"close": lambda self: None})(),
     )
     monkeypatch.setattr(
-        TestOutputParser,
+        DeviceOutputParser,
         "parse",
-        lambda self, connection: TestOutput(
-            ("unity failure detail\n",), TestResult.FAIL
+        lambda self, connection: DeviceOutput(
+            ("unity failure detail\n",), DeviceOutputResult.FAIL
         ),
     )
 
