@@ -104,6 +104,10 @@ class BackendCmd:
 
     RETRY_DELAY_SECONDS: ClassVar[float] = 1.0
 
+    def __post_init__(self) -> None:
+        if self.retries < 1:
+            raise ValueError("Backend command retries must be at least 1.")
+
     def run(
         self,
         test_path: str | Path,
@@ -126,22 +130,31 @@ class BackendCmd:
             defines,
             define_prefix,
         )
-        for attempt in range(1, self.retries + 1):
-            completed = run_command(
-                command,
-                cwd=working_dir,
-                idle_timeout=self.idle_timeout,
-            )
-            output = BackendCmdOutput.from_output(
-                self.name,
-                completed.stdout,
-                completed.returncode,
-                timed_out=completed.timed_out,
-            )
-            if output.result == BackendCmdResult.SUCCESS or attempt == self.retries:
+        for _ in range(self.retries - 1):
+            output = self._attempt(command, working_dir, run_command)
+            if output.result == BackendCmdResult.SUCCESS:
                 return output
             sleep(self.RETRY_DELAY_SECONDS)
-        raise AssertionError("Command execution ended without a result.")
+        return self._attempt(command, working_dir, run_command)
+
+    def _attempt(
+        self,
+        command: tuple[str, ...],
+        working_dir: str | Path | None,
+        run_command: Callable[..., CommandRun],
+    ) -> BackendCmdOutput:
+        """Run the rendered command once and describe how it ended."""
+        completed = run_command(
+            command,
+            cwd=working_dir,
+            idle_timeout=self.idle_timeout,
+        )
+        return BackendCmdOutput.from_output(
+            self.name,
+            completed.stdout,
+            completed.returncode,
+            timed_out=completed.timed_out,
+        )
 
     @staticmethod
     def _render(
@@ -197,8 +210,8 @@ class Backend:
 
     @classmethod
     def from_mapping(cls, value: Mapping[str, Any]) -> "Backend":
-        """Build a backend from named legacy or structured command entries."""
-        options = {"define_prefix", "program_attempts", "idle_timeout"}
+        """Build a backend from a parsed YAML mapping of named commands."""
+        options = {"define_prefix", "idle_timeout"}
         command_entries = [
             (name, item) for name, item in value.items() if name not in options
         ]
@@ -209,15 +222,8 @@ class Backend:
             raise ValueError("Backend 'define_prefix' must be a string.")
         default_idle_timeout = value.get("idle_timeout")
         cls._validate_idle_timeout(default_idle_timeout, "idle_timeout")
-        program_attempts = value.get("program_attempts", 3)
-        cls._validate_retries(program_attempts, "program_attempts")
         commands = tuple(
-            cls._parse_command(
-                name,
-                item,
-                default_idle_timeout=default_idle_timeout,
-                legacy_program_attempts=program_attempts,
-            )
+            cls._parse_command(name, item, default_idle_timeout)
             for name, item in command_entries
         )
         return cls(commands, define_prefix)
@@ -227,35 +233,31 @@ class Backend:
         cls,
         name: str,
         value: Any,
-        *,
         default_idle_timeout: float | None,
-        legacy_program_attempts: int,
     ) -> BackendCmd:
-        """Parse one named command in legacy or structured form."""
-        if isinstance(value, Mapping):
-            command = cls._parse_arguments(name, value.get("command"))
-            status = value.get("status", name)
-            retries = value.get("retries", 1)
-            idle_timeout = value.get("idle_timeout", default_idle_timeout)
-            extra_args_value = value.get("extra_args", ())
-            extra_args = (
-                ()
-                if isinstance(extra_args_value, Sequence)
-                and not isinstance(extra_args_value, (str, bytes))
-                and not extra_args_value
-                else cls._parse_arguments(f"{name} extra_args", extra_args_value)
-            )
-            if not isinstance(status, str):
-                raise ValueError(f"Backend command '{name}' status must be a string.")
-        else:
-            command = cls._parse_arguments(name, value)
-            status = name
-            retries = legacy_program_attempts if name == "program" else 1
-            idle_timeout = default_idle_timeout
-            extra_args = ()
+        """Parse one named command from its YAML mapping."""
+        if not isinstance(value, Mapping):
+            raise ValueError(f"Backend command '{name}' must be a mapping.")
+        command = cls._parse_arguments(name, value.get("command"))
+        status = value.get("status", name)
+        if not isinstance(status, str):
+            raise ValueError(f"Backend command '{name}' status must be a string.")
+        retries = value.get("retries", 1)
         cls._validate_retries(retries, f"command '{name}' retries")
+        idle_timeout = value.get("idle_timeout", default_idle_timeout)
         cls._validate_idle_timeout(idle_timeout, f"command '{name}' idle_timeout")
-        return BackendCmd(name, command, status, retries, idle_timeout, extra_args)
+        extra_args = value.get("extra_args", ())
+        if (
+            isinstance(extra_args, str)
+            or not isinstance(extra_args, Sequence)
+            or any(not isinstance(argument, str) for argument in extra_args)
+        ):
+            raise ValueError(
+                f"Backend command '{name}' extra_args must be a list of strings."
+            )
+        return BackendCmd(
+            name, command, status, retries, idle_timeout, tuple(extra_args)
+        )
 
     @staticmethod
     def _parse_arguments(name: str, value: Any) -> tuple[str, ...]:
