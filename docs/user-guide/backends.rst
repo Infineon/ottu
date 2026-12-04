@@ -50,8 +50,9 @@ ottu ships two built-in backends.
 Writing a backend file
 ----------------------
 
-A backend file is a YAML mapping of named commands. Commands run in the order
-they appear:
+A backend file is a YAML mapping of named commands. Every key except
+``define_prefix`` and ``idle_timeout`` names a command, and commands run in the
+order they appear:
 
 .. code-block:: yaml
 
@@ -83,18 +84,13 @@ the command itself, with a one-second pause between attempts.
    build that keeps printing is never stopped, and a hung one is stopped soon
    after it falls silent. Choose it longer than the longest silent stretch of
    your toolchain. It is off by default, so a command may stay silent for as
-   long as it needs. A timed out command is retried like a
-   failing one.
-
-Legacy ``build`` and ``program`` string/list entries remain accepted.
-``program_attempts`` continues to set the retry count for the legacy
-``program`` entry.
+   long as it needs. A timed out command is retried like a failing one.
 
 Commands
 ~~~~~~~~
 
-A command is written either as a string, which is split into arguments like a
-shell would, or as a list of arguments:
+The ``command`` of a step is written either as a string, which is split into
+arguments like a shell would, or as a list of arguments:
 
 .. code-block:: yaml
 
