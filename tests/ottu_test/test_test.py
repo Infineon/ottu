@@ -32,7 +32,7 @@ def test_test_run_requires_a_backend(tmp_path):
 def test_test_run_requires_a_device(tmp_path):
     """A test cannot run before a device has been assigned to it."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
 
     with pytest.raises(ValueError, match="device is required"):
         Test(test_path, backend=backend).run()
@@ -41,7 +41,7 @@ def test_test_run_requires_a_device(tmp_path):
 def test_test_run_invokes_assigned_backend(monkeypatch, tmp_path):
     """A test delegates execution to its assigned backend."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program {device}"})
+    backend = Backend.from_mapping({"program": {"command": "echo program {device}"}})
     calls = []
 
     def run_backend(command, test_path, device, **kwargs):
@@ -95,7 +95,7 @@ def test_test_display_name_uses_working_directory_relative_path(tmp_path):
 def test_test_run_propagates_backend_failure(monkeypatch, tmp_path):
     """Backend execution failures propagate as host execution errors."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program {device}"})
+    backend = Backend.from_mapping({"program": {"command": "echo program {device}"}})
 
     def fail_backend(_backend, _test_path, _device, **_kwargs):
         raise RuntimeError("backend failed")
@@ -109,7 +109,7 @@ def test_test_run_propagates_backend_failure(monkeypatch, tmp_path):
 def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
     """A failure parsed from device output becomes a failed test report."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
 
     monkeypatch.setattr(
         DeviceAccessSerial,
@@ -143,7 +143,7 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
 def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
     """Test execution emits a final pass or fail event to observers."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     events = []
 
     class Observer:
@@ -170,7 +170,10 @@ def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
     ]
 
 
-def test_test_run_reports_command_status_and_stops_after_failure(monkeypatch, tmp_path):
+@pytest.mark.parametrize("result", [BackendCmdResult.FAILURE, BackendCmdResult.TIMEOUT])
+def test_test_run_reports_command_status_and_stops_after_failure(
+    monkeypatch, tmp_path, result
+):
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
     backend = Backend.from_mapping(
         {
@@ -190,7 +193,7 @@ def test_test_run_reports_command_status_and_stops_after_failure(monkeypatch, tm
         return BackendCmdOutput(
             command.name,
             ("compiler error",),
-            BackendCmdResult.FAILURE,
+            result,
             1,
         )
 
@@ -211,7 +214,7 @@ def test_test_run_reports_command_status_and_stops_after_failure(monkeypatch, tm
 def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
     """Test execution reads device output after backend execution."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     events = []
     statuses = []
 
@@ -263,7 +266,7 @@ def test_test_run_uses_expected_output_file(monkeypatch, tmp_path):
     test_file.touch()
     (tmp_path / "check.py.exp").write_text("ready\nPASS\n", encoding="utf-8")
     test_path = TestPath(test_file, test_file, None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     lines = iter((b"ready\n", b"PASS\n", b""))
 
     monkeypatch.setattr(
@@ -307,7 +310,7 @@ def test_test_run_detects_unity_output_without_expected_file(
 ):
     """Without an .exp file, output is checked as Unity or left unverified."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     serial_lines = iter(lines)
 
     monkeypatch.setattr(
@@ -342,7 +345,7 @@ def test_test_run_detects_unity_output_without_expected_file(
 def test_test_run_without_connection_passes(monkeypatch, tmp_path):
     """A run with no output to check passes."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     monkeypatch.setattr(
         BackendCmd,
         "run",
@@ -358,7 +361,7 @@ def test_test_run_without_connection_passes(monkeypatch, tmp_path):
 def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path):
     """The parser gets the same options whose token the target build uses."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     parser_opts = []
     create = DeviceOutputParserFactory.create
 
@@ -398,7 +401,7 @@ def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path
 def test_test_run_creates_the_parser_before_the_backend_runs(monkeypatch, tmp_path):
     """The parser's options must exist before the build, which needs them."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     events = []
     create = DeviceOutputParserFactory.create
 
@@ -425,7 +428,7 @@ def test_test_run_fails_before_building_when_no_parser_can_be_created(
 ):
     """An explicit expected-output match without a file fails before the build."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     built = []
     events = []
 
@@ -460,7 +463,7 @@ def test_test_run_passes_the_parsers_build_defines_to_the_backend(
 ):
     """The build gets the token the parser will verify the output against."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
     calls = []
     parsers = []
     create = DeviceOutputParserFactory.create
@@ -491,7 +494,7 @@ def test_test_run_passes_the_parsers_build_defines_to_the_backend(
 def test_test_run_skips_output_for_name_only_device(monkeypatch, tmp_path):
     """Name-only devices do not attempt a serial connection."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
-    backend = Backend.from_mapping({"program": "echo program"})
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
 
     class Output:
         def parse(self, connection):
