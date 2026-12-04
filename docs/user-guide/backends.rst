@@ -1,8 +1,9 @@
 Backends
 ========
 
-A backend defines how a test is built and programmed. ottu ships two backends,
-and you can write your own for any toolchain that has a command line. See
+A backend defines an ordered sequence of commands that prepares a device for
+testing. ottu ships two backends, and you can write your own for any toolchain
+that has a command line. See
 :ref:`concepts-backend` for the idea.
 
 Choosing a backend
@@ -39,7 +40,7 @@ ottu ships two built-in backends.
       ``arduino:avr:uno``. The build definitions are given to the compiler
       through the ``compiler.cpp.extra_flags`` build property. The build is
       verbose because a plain ``arduino-cli compile`` prints nothing until it
-      ends, and the backend sets an ``idle_timeout`` of 20 seconds that stops
+      ends, and its commands set an ``idle_timeout`` of 20 seconds that stops
       a command which prints nothing for that long.
 
 ``debug``
@@ -49,32 +50,32 @@ ottu ships two built-in backends.
 Writing a backend file
 ----------------------
 
-A backend file is a YAML mapping with a ``build`` command, a ``program``
-command, or both:
+A backend file is a YAML mapping of named commands. Commands run in the order
+they appear:
 
 .. code-block:: yaml
 
-   build: make -C {test_path} BOARD={name} CFLAGS="{defines}"
-   program: flash-tool --port {address} --image {test_path}/build/firmware.bin
+   compile:
+     command: make -C {test_path} BOARD={name} CFLAGS="{defines}"
+     status: Compiling test
+     retries: 1
+   prepare-device:
+     command: flash-tool --port {address} --image {test_path}/build/firmware.bin
+     status: Preparing device
+     retries: 3
    define_prefix: "-D"
-   program_attempts: 3
    idle_timeout: 120
 
-``build``
-   The command that builds the test.
-
-``program``
-   The command that flashes the device.
+Each command has a required ``command`` (string or argument list), an optional
+``status`` description, a ``retries`` attempt count (default ``1``), an
+optional per-command ``idle_timeout``, and optional ``extra_args`` appended
+to its command. A failed command stops the sequence. Retries are handled by
+the command itself, with a one-second pause between attempts.
 
 ``define_prefix``
    Text written in front of every build definition. It defaults to ``-D``.
    Set it to something else, or to an empty string, for toolchains that take
    definitions another way.
-
-``program_attempts``
-   How many times a failing ``program`` command is attempted. It defaults
-   to ``3``, pausing one second between attempts. The ``build`` command is
-   never retried.
 
 ``idle_timeout``
    How many seconds a command may print nothing before it is killed and its
@@ -82,11 +83,12 @@ command, or both:
    build that keeps printing is never stopped, and a hung one is stopped soon
    after it falls silent. Choose it longer than the longest silent stretch of
    your toolchain. It is off by default, so a command may stay silent for as
-   long as it needs. A timed out ``program`` command is retried like a
+   long as it needs. A timed out command is retried like a
    failing one.
 
-At least one of ``build`` and ``program`` is required, and any other key is
-ignored.
+Legacy ``build`` and ``program`` string/list entries remain accepted.
+``program_attempts`` continues to set the retry count for the legacy
+``program`` entry.
 
 Commands
 ~~~~~~~~
@@ -96,16 +98,16 @@ shell would, or as a list of arguments:
 
 .. code-block:: yaml
 
-   build:
-     - make
-     - -C
-     - "{test_path}"
+   compile:
+     command:
+       - make
+       - -C
+       - "{test_path}"
 
 Commands are run directly, not by a shell, so pipes, redirections and variable
 expansion are not available. To use them, call a shell explicitly, as in
-``sh -c '...'``. The output of a command is captured. A command that fails does
-not stop ottu: the steps after it are not run, so a failed build is not
-flashed, and its output is not shown.
+``sh -c '...'``. The output of a command is captured. A failed command stops
+the sequence after exhausting its retries.
 
 Commands run in the directory where ottu was started.
 
@@ -129,8 +131,7 @@ Placeholders in braces are replaced in every argument:
    * - ``{address}``
      - Serial port of the device.
    * - ``{defines}``
-     - The build definitions, each preceded by ``define_prefix``. Used in the
-       ``build`` command only; in ``program`` it expands to nothing.
+     - The build definitions, each preceded by ``define_prefix``.
 
 An argument that is exactly ``{defines}`` expands to one argument per
 definition. Inside a longer argument, the definitions are joined with spaces,
@@ -141,4 +142,4 @@ text, make the command fail, so a literal brace has to be doubled (``{{`` and
 ``}}``). A command that uses ``{name}`` needs a device that has a name.
 
 The definitions that ottu passes are described in :doc:`writing-tests`. A
-build command without ``{defines}`` ignores them.
+command without ``{defines}`` ignores them.
