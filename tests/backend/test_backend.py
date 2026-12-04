@@ -3,21 +3,16 @@
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import psutil
 import pytest
-from ottu.backend import Backend, BackendCmdOutput, BackendCmdResult
+from ottu.backend import Backend, BackendCmd, BackendCmdOutput, BackendCmdResult
 from ottu.backend.backend import CommandRun
 from ottu.backend.builtins import BACKEND_BUILTINS
 from ottu.device import Device, DeviceInput
-from ottu.test import TestPath, TestReportNotifier, TestStatus
-from ottu.test.test import Test
 
 RUN_KWARGS = {"cwd": None, "idle_timeout": None}
-
-
-def make_test(name="check.py"):
-    return Test(TestPath(name, name, None, name))
 
 
 def completed(command, returncode=0, stdout=b"", timed_out=False):
@@ -66,20 +61,40 @@ def failing_run(output, stage_to_fail=None, fail_from=None):
 
 
 def run_failing(backend, run_command, sleeps=None):
-    return backend.run(
-        make_test("tests/hello-world.py").test_path,
+    return run_backend(
+        backend,
+        "tests/hello-world.py",
         Device(name="uno"),
         run_command=run_command,
         sleep=sleeps.append if sleeps is not None else lambda delay: None,
     )
 
 
-class RecordingObserver:
-    def __init__(self):
-        self.events = []
-
-    def report_changed(self, report):
-        self.events.append(report)
+def run_backend(
+    backend,
+    test_path,
+    device,
+    *,
+    run_command=CommandRun.run,
+    defines=(),
+    sleep=time.sleep,
+    working_dir=None,
+):
+    outputs = []
+    for command in backend:
+        output = command.run(
+            test_path,
+            device,
+            working_dir=working_dir,
+            run_command=run_command,
+            defines=defines,
+            define_prefix=backend.define_prefix,
+            sleep=sleep,
+        )
+        outputs.append(output)
+        if output.result is not BackendCmdResult.SUCCESS:
+            break
+    return outputs
 
 
 def test_backend_runs_rendered_commands():
@@ -91,8 +106,9 @@ def test_backend_runs_rendered_commands():
         }
     )
     commands = []
-    backend.run(
-        make_test("tests/hello-world.py").test_path,
+    run_backend(
+        backend,
+        "tests/hello-world.py",
         Device(name="uno"),
         run_command=recording_run(commands, with_kwargs=True),
     )
@@ -108,12 +124,16 @@ def test_backend_runs_rendered_commands():
     ]
 
 
-def test_backend_renders_test_path():
-    """A backend command can receive the resolved test path."""
+@pytest.mark.parametrize(
+    "test_path", ["tests/hello_world.ino", Path("tests/hello_world.ino")]
+)
+def test_backend_renders_test_path(test_path):
+    """A backend command can receive the test path as a string or a Path."""
     backend = Backend.from_mapping({"build": ["arduino-cli", "compile", "{test_path}"]})
     commands = []
-    backend.run(
-        make_test("tests/hello_world.ino").test_path,
+    run_backend(
+        backend,
+        test_path,
         Device(name="uno"),
         run_command=recording_run(commands),
     )
@@ -128,8 +148,11 @@ def test_backend_run_returns_the_output_of_each_stage():
     def run_command(command, **kwargs):
         return completed(command, stdout=stdout[command[0]])
 
-    outputs = backend.run(
-        make_test("check.py").test_path, Device(name="uno"), run_command=run_command
+    outputs = run_backend(
+        backend,
+        "check.py",
+        Device(name="uno"),
+        run_command=run_command,
     )
 
     assert outputs == [
@@ -141,31 +164,14 @@ def test_backend_run_returns_the_output_of_each_stage():
 def test_backend_run_returns_only_the_stages_it_ran():
     backend = Backend.from_mapping({"program": "flash now"})
 
-    outputs = backend.run(
-        make_test("check.py").test_path,
+    outputs = run_backend(
+        backend,
+        "check.py",
         Device(name="uno"),
         run_command=recording_run([]),
     )
 
     assert outputs == [success("program")]
-
-
-def test_backend_notifies_observers_for_each_stage():
-    """Backend execution emits building and flashing progress events."""
-    backend = Backend.from_mapping({"build": "echo build", "program": "echo flash"})
-    observer = RecordingObserver()
-
-    backend.run(
-        make_test("hello-world.py").test_path,
-        Device(),
-        notifier=TestReportNotifier((observer,)),
-        run_command=recording_run([]),
-    )
-
-    assert [(event.test_path.file_name, event.status) for event in observer.events] == [
-        ("hello-world.py", TestStatus.BUILDING),
-        ("hello-world.py", TestStatus.FLASHING),
-    ]
 
 
 def test_backend_loads_parametric_yaml(tmp_path):
@@ -181,7 +187,7 @@ program: [arduino-cli, upload, --port, '{port}']
 
     backend = Backend.from_yaml(definition)
 
-    assert backend.build == (
+    assert backend.commands[0].command == (
         "arduino-cli",
         "compile",
         "--board",
@@ -189,13 +195,36 @@ program: [arduino-cli, upload, --port, '{port}']
     )
 
 
+def test_backend_parses_named_commands_in_yaml_order_and_creates_fresh_iterators():
+    backend = Backend.from_mapping(
+        {
+            "prepare": {
+                "command": ["prepare-tool", "--board", "{name}"],
+                "status": "Preparing the board",
+                "retries": 2,
+                "idle_timeout": 10,
+                "extra_args": ["--verbose"],
+            },
+            "start": {"command": "start-tool", "status": "Starting the board"},
+        }
+    )
+
+    assert [command.name for command in backend] == ["prepare", "start"]
+    assert [command.name for command in backend] == ["prepare", "start"]
+    assert backend.commands[0].status == "Preparing the board"
+    assert backend.commands[0].retries == 2
+    assert backend.commands[0].idle_timeout == 10
+    assert backend.commands[0].extra_args == ("--verbose",)
+
+
 def test_debug_backend_echoes_device_commands():
     """The built-in debug backend renders and runs both backend steps."""
     backend = Backend.from_mapping(BACKEND_BUILTINS["debug"])
     commands = []
 
-    backend.run(
-        make_test("tests/test-device.py").test_path,
+    run_backend(
+        backend,
+        "tests/test-device.py",
         Device(name="test-device"),
         run_command=recording_run(commands, with_kwargs=True),
     )
@@ -251,13 +280,14 @@ def test_backend_can_omit_build():
     )
     commands = []
 
-    backend.run(
-        make_test("tests/hello-world.py").test_path,
+    run_backend(
+        backend,
+        "tests/hello-world.py",
         Device(name="uno"),
         run_command=recording_run(commands, with_kwargs=True),
     )
 
-    assert backend.build is None
+    assert [command.name for command in backend] == ["program"]
     assert commands == [
         (
             ("mpremote", "connect", "uno", "run", "main.py"),
@@ -272,8 +302,9 @@ DEFINES = ["OTTU_FRAMED_OUTPUT_ENABLED=1", "OTTU_TEST_FRAME_TOKEN=abc"]
 def run_commands(backend, defines=(), device=None):
     """Run a backend and return the rendered commands."""
     commands = []
-    backend.run(
-        make_test("tests/hello-world.py").test_path,
+    run_backend(
+        backend,
+        "tests/hello-world.py",
         device or Device(name="uno"),
         run_command=recording_run(commands),
         defines=defines,
@@ -338,12 +369,15 @@ def test_backend_renders_an_empty_placeholder_without_defines():
     assert run_commands(joined) == [("tool", "--flags=")]
 
 
-def test_backend_gives_defines_to_the_build_step_only():
+def test_backend_expands_defines_for_any_command_that_uses_the_placeholder():
     backend = Backend.from_mapping(
         {"build": ["gcc", "{defines}"], "program": ["flash", "{defines}"]}
     )
 
-    assert run_commands(backend, ["A=1"]) == [("gcc", "-DA=1"), ("flash",)]
+    assert run_commands(backend, ["A=1"]) == [
+        ("gcc", "-DA=1"),
+        ("flash", "-DA=1"),
+    ]
 
 
 def test_backend_defaults_to_the_d_define_prefix():
@@ -393,8 +427,9 @@ def test_arduino_cli_backend_stops_a_command_that_goes_silent():
     device = Device.from_input(DeviceInput(name="uno", address="/dev/ttyUSB0"))
     commands = []
 
-    backend.run(
-        make_test("tests/hello-world.py").test_path,
+    run_backend(
+        backend,
+        "tests/hello-world.py",
         device,
         run_command=recording_run(commands, with_kwargs=True),
     )
@@ -453,7 +488,7 @@ def test_program_step_is_retried_until_it_succeeds():
     outputs = run_failing(backend, run_command, sleeps)
 
     assert calls == [("gcc", "main.c"), ("flash", "now"), ("flash", "now")]
-    assert sleeps == [Backend.RETRY_DELAY_SECONDS]
+    assert sleeps == [BackendCmd.RETRY_DELAY_SECONDS]
     assert outputs == [success("build"), success("program")]
 
 
@@ -466,7 +501,7 @@ def test_program_step_gives_up_after_the_configured_attempts():
 
     assert outputs == [failure("program", "no device found")]
     assert calls == [("flash", "now")] * 2
-    assert sleeps == [Backend.RETRY_DELAY_SECONDS]
+    assert sleeps == [BackendCmd.RETRY_DELAY_SECONDS]
 
 
 def test_program_step_can_be_attempted_only_once():
@@ -517,7 +552,7 @@ def test_timed_out_program_step_is_retried_like_a_failure():
     outputs = run_failing(backend, lambda command, **kwargs: next(runs), sleeps)
 
     assert outputs == [success("program")]
-    assert sleeps == [Backend.RETRY_DELAY_SECONDS]
+    assert sleeps == [BackendCmd.RETRY_DELAY_SECONDS]
 
 
 def test_backend_gives_its_idle_timeout_to_every_command():
@@ -526,8 +561,9 @@ def test_backend_gives_its_idle_timeout_to_every_command():
     )
     commands = []
 
-    backend.run(
-        make_test("check.py").test_path,
+    run_backend(
+        backend,
+        "check.py",
         Device(name="uno"),
         run_command=recording_run(commands, with_kwargs=True),
     )
@@ -538,31 +574,55 @@ def test_backend_gives_its_idle_timeout_to_every_command():
     ]
 
 
-def test_retried_program_step_is_announced_once():
-    backend = Backend.from_mapping({"program": "flash now"})
-    run_command, _ = failing_run(b"usb glitch\n", stage_to_fail=1)
-    observer = RecordingObserver()
+def test_command_extra_args_are_rendered_and_command_retries_internally():
+    backend = Backend.from_mapping(
+        {
+            "prepare": {
+                "command": ["tool", "{defines}"],
+                "extra_args": ["--device", "{device}"],
+                "status": "Preparing",
+                "retries": 2,
+                "idle_timeout": 30,
+            }
+        }
+    )
+    commands = []
+    runs = iter([completed(("tool",), 1), completed(("tool",))])
+    sleeps = []
 
-    backend.run(
-        make_test("check.py").test_path,
+    output = backend.commands[0].run(
+        "tests/check.py",
         Device(name="uno"),
-        run_command=run_command,
-        notifier=TestReportNotifier([observer]),
-        sleep=lambda delay: None,
+        run_command=lambda command, **kwargs: (
+            commands.append((command, kwargs)) or next(runs)
+        ),
+        defines=["FLAG=1"],
+        sleep=sleeps.append,
     )
 
-    assert [event.status for event in observer.events] == [TestStatus.FLASHING]
+    assert output.result is BackendCmdResult.SUCCESS
+    assert commands == [
+        (
+            ("tool", "-DFLAG=1", "--device", "uno"),
+            {"cwd": None, "idle_timeout": 30},
+        ),
+        (
+            ("tool", "-DFLAG=1", "--device", "uno"),
+            {"cwd": None, "idle_timeout": 30},
+        ),
+    ]
+    assert sleeps == [BackendCmd.RETRY_DELAY_SECONDS]
 
 
 def test_backend_defaults_to_three_program_attempts():
-    assert Backend.from_mapping({"program": "flash now"}).program_attempts == 3
+    assert Backend.from_mapping({"program": "flash now"}).commands[0].retries == 3
 
 
 def test_backend_loads_program_attempts_from_yaml(tmp_path):
     path = tmp_path / "backend.yaml"
     path.write_text("program: flash now\nprogram_attempts: 5\n", encoding="utf-8")
 
-    assert Backend.from_yaml(path).program_attempts == 5
+    assert Backend.from_yaml(path).commands[0].retries == 5
 
 
 @pytest.mark.parametrize("attempts", [0, -1, "3", 1.5, True])
@@ -572,14 +632,14 @@ def test_backend_rejects_invalid_program_attempts(attempts):
 
 
 def test_backend_has_no_idle_timeout_by_default():
-    assert Backend.from_mapping({"build": "gcc"}).idle_timeout is None
+    assert Backend.from_mapping({"build": "gcc"}).commands[0].idle_timeout is None
 
 
 @pytest.mark.parametrize("seconds", [30, 0.5])
 def test_backend_loads_the_idle_timeout(seconds):
     backend = Backend.from_mapping({"build": "gcc", "idle_timeout": seconds})
 
-    assert backend.idle_timeout == seconds
+    assert backend.commands[0].idle_timeout == seconds
 
 
 @pytest.mark.parametrize("seconds", [0, -1, "30", True, [1]])
@@ -729,13 +789,13 @@ def test_backend_loads_builtin():
     """A built-in backend can be selected by name."""
     backend = Backend.from_name("debug")
 
-    assert backend.build == ("sh", "-c", "echo build {device} {defines}")
+    assert backend.commands[0].command == ("sh", "-c", "echo build {device} {defines}")
 
 
 def test_backend_loads_default_without_project_root():
     backend = Backend.load()
 
-    assert backend.build == ("sh", "-c", "echo build {device} {defines}")
+    assert backend.commands[0].command == ("sh", "-c", "echo build {device} {defines}")
 
 
 def test_backend_loads_project_yaml(tmp_path):
@@ -749,7 +809,7 @@ def test_backend_loads_project_yaml(tmp_path):
 
     backend = Backend.load(project_root=tmp_path)
 
-    assert backend.program == ("echo", "program", "{device}")
+    assert backend.commands[0].command == ("echo", "program", "{device}")
 
 
 def test_backend_rejects_unknown_source():
