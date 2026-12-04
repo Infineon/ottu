@@ -20,6 +20,7 @@ class TestStatus(str, Enum):
     CONNECTING = "connecting"
     BUILDING = "building"
     FLASHING = "flashing"
+    BACKEND = "backend"
     EXECUTING = "executing"
     DONE = "done"
 
