@@ -1,0 +1,41 @@
+"""Parser that compares output with an expected-output file."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..framing import DeviceOutputFrame
+from ..result import DeviceOutput, DeviceOutputResult
+from .base import DeviceOutputParser
+
+
+@dataclass(frozen=True)
+class DeviceOutputParserExpected(DeviceOutputParser):
+    """Compare captured output with an expected-output file."""
+
+    expected_output_path: Path
+
+    @staticmethod
+    def expected_file_for(test_path: Path) -> Path | None:
+        """Return the .exp file that sits next to a test, or None if absent."""
+        expected_file = test_path.with_name(f"{test_path.name}.exp")
+        return expected_file if expected_file.is_file() else None
+
+    def line_parser(self, line: bytes) -> str:
+        """Decode output without removing its line ending."""
+        return line.decode(errors="replace")
+
+    def all_lines_parser(self, lines: list[str]) -> DeviceOutput:
+        """Pass only when captured lines match the expected-output lines."""
+        expected_frame = DeviceOutputFrame(self.opts.framed_output_opts)
+        with self.expected_output_path.open(newline="") as expected_output:
+            for line in expected_output.read().splitlines(keepends=True):
+                expected_frame.feed(line)
+        output_lines = tuple(lines)
+        result = (
+            DeviceOutputResult.PASS
+            if output_lines == expected_frame.lines
+            else DeviceOutputResult.FAIL
+        )
+        return DeviceOutput(output_lines, result)
