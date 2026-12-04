@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from ottu.backend import Backend
+from ottu.backend import Backend, BackendCmdResult
 from ottu.device import Device
 from ottu.device_output import (
     DeviceOutput,
@@ -63,13 +63,18 @@ class Test:
         connection = device.connect()
         output = None
         try:
-            self.backend.run(
-                self.test_path,
-                device,
-                notifier=self.notifier,
-                defines=parser.opts.target_build_args(),
-            )
-            if connection is not None:
+            for command in self.backend:
+                self._notify(TestStatus.BACKEND, message=command.status)
+                command_output = command.run(
+                    self.test_path.absolute_path,
+                    device,
+                    defines=parser.opts.target_build_args(),
+                    define_prefix=self.backend.define_prefix,
+                )
+                if command_output.result is not BackendCmdResult.SUCCESS:
+                    output = DeviceOutput(command_output.lines, DeviceOutputResult.FAIL)
+                    break
+            if output is None and connection is not None:
                 self._notify(TestStatus.EXECUTING)
                 output = parser.parse(connection)
         finally:
@@ -84,8 +89,15 @@ class Test:
         status: TestStatus,
         *,
         output: DeviceOutput | None = None,
+        message: str | None = None,
     ) -> TestReport:
         """Report a status change of this test to its observers."""
-        report = TestReport(self.test_path, status, device=self.device, output=output)
+        report = TestReport(
+            self.test_path,
+            status,
+            device=self.device,
+            output=output,
+            message=message,
+        )
         self.notifier.notify(report)
         return report
