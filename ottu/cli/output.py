@@ -22,7 +22,8 @@ class CliOutput:
     _STATUS_COLORS = {
         "connecting": "gray",
         "building": "blue",
-        "flashing": "dark_orange",
+        "programming": "dark_orange",
+        "backend": "blue",
         "executing": "purple",
         "done": "green",
         "PASS": "green",
@@ -322,7 +323,7 @@ class CliOutput:
         display_name = cls._display_name(report.test_path, device_index)
         text = Text(f"{display_name:<{name_width}}{column_gap}")
         status = cls._display_status(report)
-        text.append(status, style=cls._STATUS_COLORS[status])
+        text.append(status, style=cls._STATUS_COLORS.get(status, "blue"))
         return text
 
     @staticmethod
@@ -330,6 +331,8 @@ class CliOutput:
         """Return the result of a finished test, else its lifecycle status."""
         if report.status is TestStatus.DONE and report.result is not None:
             return str(report.result.value)
+        if report.status is TestStatus.BACKEND and report.message:
+            return report.message
         return str(report.status.value)
 
     @staticmethod
@@ -387,5 +390,5 @@ class CliOutput:
     @classmethod
     def _status_text(cls, status: str) -> Text:
         text = Text()
-        text.append(status, style=cls._STATUS_COLORS[status])
+        text.append(status, style=cls._STATUS_COLORS.get(status, "blue"))
         return text
