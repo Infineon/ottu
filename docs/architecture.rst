@@ -28,8 +28,9 @@ The ``ottu`` package is made of small modules with one responsibility each:
        (transport) to the hardware.
    * - :gh_main:`ottu/backend`
      - Build and flash commands, defined declaratively in YAML.
-   * - :gh_main:`ottu/output.py`
-     - Reading the output of a device and interpreting it into a result.
+   * - :gh_main:`ottu/device_output`
+     - Reading the output of a device under test and interpreting it into a
+       result.
    * - :gh_main:`ottu/test.py`
      - One test: the sequence connect, build, flash, execute.
    * - :gh_main:`ottu/suite`
@@ -42,8 +43,9 @@ The ``ottu`` package is made of small modules with one responsibility each:
      - Progress and result events, observers, and the exporter of result files.
 
 Dependencies go downwards: ``cli`` uses ``plan`` and ``suite``, which use
-``test``, which uses ``backend``, ``device`` and ``output``. ``report`` is used
-by all of them to publish events, and nothing in the core depends on ``cli``.
+``test``, which uses ``backend``, ``device`` and ``device_output``. ``report``
+is used by all of them to publish events, and nothing in the core depends on
+``cli``.
 
 Life of an ``ottu run``
 -----------------------
@@ -144,12 +146,12 @@ toolchain, you describe its commands (see :doc:`/user-guide/backends`).
 Interpreting output
 ~~~~~~~~~~~~~~~~~~~
 
-``TestOutputParser`` reads lines from a ``DeviceConnection`` until the frame ends
-or the device goes idle. ``FramedOutput`` is a small state machine that
-recognizes the begin and end markers. Subclasses decide the result from the
-captured lines: ``ExpectedOutputParser`` compares them with the ``.exp`` file and
-``UnityOutputParser`` reads the Unity summary. ``TestOutputParser.create`` selects
-the parser for a test.
+``DeviceOutputParser`` reads lines from a ``DeviceConnection`` until the frame
+ends or the device goes idle. ``DeviceOutputFrame`` is a small state machine
+that recognizes the begin and end markers. Subclasses decide the result from
+the captured lines: ``DeviceOutputParserExpected`` compares them with the
+``.exp`` file and ``DeviceOutputParserUnity`` reads the Unity summary.
+``DeviceOutputParser.create`` selects the parser for a test.
 
 Concurrency and reporting
 ~~~~~~~~~~~~~~~~~~~~~~~~~
