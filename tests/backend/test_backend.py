@@ -19,6 +19,16 @@ def completed(command, returncode=0, stdout=b"", timed_out=False):
     return CommandRun(stdout, returncode, timed_out)
 
 
+def make_backend(**commands):
+    """Build a backend from named commands, given as templates or settings."""
+    return Backend.from_mapping(
+        {
+            name: command if isinstance(command, dict) else {"command": command}
+            for name, command in commands.items()
+        }
+    )
+
+
 def success(name, *lines):
     return BackendCmdOutput(name, lines, BackendCmdResult.SUCCESS, 0)
 
@@ -99,11 +109,9 @@ def run_backend(
 
 def test_backend_runs_rendered_commands():
     """A resolved device supplies values to backend commands."""
-    backend = Backend.from_mapping(
-        {
-            "build": ["arduino-cli", "compile", "--device", "{device}"],
-            "program": ["arduino-cli", "upload", "--name", "{name}"],
-        }
+    backend = make_backend(
+        build=["arduino-cli", "compile", "--device", "{device}"],
+        program=["arduino-cli", "upload", "--name", "{name}"],
     )
     commands = []
     run_backend(
@@ -129,7 +137,7 @@ def test_backend_runs_rendered_commands():
 )
 def test_backend_renders_test_path(test_path):
     """A backend command can receive the test path as a string or a Path."""
-    backend = Backend.from_mapping({"build": ["arduino-cli", "compile", "{test_path}"]})
+    backend = make_backend(build=["arduino-cli", "compile", "{test_path}"])
     commands = []
     run_backend(
         backend,
@@ -142,7 +150,7 @@ def test_backend_renders_test_path(test_path):
 
 
 def test_backend_run_returns_the_output_of_each_stage():
-    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    backend = make_backend(build="gcc main.c", program="flash now")
     stdout = {"gcc": b"compiled\n", "flash": b"line 1\nflashed\n"}
 
     def run_command(command, **kwargs):
@@ -162,7 +170,7 @@ def test_backend_run_returns_the_output_of_each_stage():
 
 
 def test_backend_run_returns_only_the_stages_it_ran():
-    backend = Backend.from_mapping({"program": "flash now"})
+    backend = make_backend(program="flash now")
 
     outputs = run_backend(
         backend,
@@ -179,8 +187,10 @@ def test_backend_loads_parametric_yaml(tmp_path):
     definition = tmp_path / "backend.yml"
     definition.write_text(
         """
-build: arduino-cli compile --board {board}
-program: [arduino-cli, upload, --port, '{port}']
+build:
+  command: arduino-cli compile --board {board}
+program:
+  command: [arduino-cli, upload, --port, '{port}']
 """,
         encoding="utf-8",
     )
@@ -275,9 +285,7 @@ def test_debug_backend_build_is_valid_shell_with_defines():
 
 def test_backend_can_omit_build():
     """A backend can provide only programming for prebuilt firmware."""
-    backend = Backend.from_mapping(
-        {"program": ["mpremote", "connect", "{name}", "run", "main.py"]}
-    )
+    backend = make_backend(program=["mpremote", "connect", "{name}", "run", "main.py"])
     commands = []
 
     run_backend(
@@ -314,7 +322,7 @@ def run_commands(backend, defines=(), device=None):
 
 def test_backend_splices_defines_when_alone_as_an_argument():
     """A lone {defines} argument becomes one argument per define."""
-    backend = Backend.from_mapping({"build": ["gcc", "{defines}", "main.c"]})
+    backend = make_backend(build=["gcc", "{defines}", "main.c"])
 
     assert run_commands(backend, DEFINES) == [
         (
@@ -328,7 +336,7 @@ def test_backend_splices_defines_when_alone_as_an_argument():
 
 def test_backend_joins_defines_inside_an_argument():
     """{defines} inside a larger argument joins the defines with spaces."""
-    backend = Backend.from_mapping({"build": ["tool", "--flags={defines}"]})
+    backend = make_backend(build=["tool", "--flags={defines}"])
 
     assert run_commands(backend, DEFINES) == [
         (
@@ -340,7 +348,7 @@ def test_backend_joins_defines_inside_an_argument():
 
 def test_backend_uses_its_define_prefix():
     backend = Backend.from_mapping(
-        {"build": ["make", "{defines}"], "define_prefix": "DEFINES+="}
+        {"build": {"command": ["make", "{defines}"]}, "define_prefix": "DEFINES+="}
     )
 
     assert run_commands(backend, ["A=1"]) == [("make", "DEFINES+=A=1")]
@@ -348,7 +356,7 @@ def test_backend_uses_its_define_prefix():
 
 def test_backend_can_use_an_empty_define_prefix():
     backend = Backend.from_mapping(
-        {"build": ["make", "{defines}"], "define_prefix": ""}
+        {"build": {"command": ["make", "{defines}"]}, "define_prefix": ""}
     )
 
     assert run_commands(backend, ["A=1"]) == [("make", "A=1")]
@@ -356,23 +364,21 @@ def test_backend_can_use_an_empty_define_prefix():
 
 def test_backend_ignores_defines_without_a_placeholder():
     """A build command without {defines} runs unchanged."""
-    backend = Backend.from_mapping({"build": ["gcc", "main.c"]})
+    backend = make_backend(build=["gcc", "main.c"])
 
     assert run_commands(backend, DEFINES) == [("gcc", "main.c")]
 
 
 def test_backend_renders_an_empty_placeholder_without_defines():
-    spliced = Backend.from_mapping({"build": ["gcc", "{defines}", "main.c"]})
-    joined = Backend.from_mapping({"build": ["tool", "--flags={defines}"]})
+    spliced = make_backend(build=["gcc", "{defines}", "main.c"])
+    joined = make_backend(build=["tool", "--flags={defines}"])
 
     assert run_commands(spliced) == [("gcc", "main.c")]
     assert run_commands(joined) == [("tool", "--flags=")]
 
 
 def test_backend_expands_defines_for_any_command_that_uses_the_placeholder():
-    backend = Backend.from_mapping(
-        {"build": ["gcc", "{defines}"], "program": ["flash", "{defines}"]}
-    )
+    backend = make_backend(build=["gcc", "{defines}"], program=["flash", "{defines}"])
 
     assert run_commands(backend, ["A=1"]) == [
         ("gcc", "-DA=1"),
@@ -381,13 +387,14 @@ def test_backend_expands_defines_for_any_command_that_uses_the_placeholder():
 
 
 def test_backend_defaults_to_the_d_define_prefix():
-    assert Backend.from_mapping({"build": "gcc"}).define_prefix == "-D"
+    assert make_backend(build="gcc").define_prefix == "-D"
 
 
 def test_backend_loads_the_define_prefix_from_yaml(tmp_path):
     definition = tmp_path / "backend.yml"
     definition.write_text(
-        "build: make {defines}\ndefine_prefix: 'DEFINES+='\n", encoding="utf-8"
+        "build:\n  command: make {defines}\ndefine_prefix: 'DEFINES+='\n",
+        encoding="utf-8",
     )
 
     backend = Backend.from_yaml(definition)
@@ -398,7 +405,7 @@ def test_backend_loads_the_define_prefix_from_yaml(tmp_path):
 
 def test_backend_rejects_a_non_string_define_prefix():
     with pytest.raises(ValueError, match="define_prefix"):
-        Backend.from_mapping({"build": "gcc", "define_prefix": 1})
+        Backend.from_mapping({"build": {"command": "gcc"}, "define_prefix": 1})
 
 
 def test_arduino_cli_backend_passes_defines_as_extra_flags():
@@ -439,7 +446,7 @@ def test_arduino_cli_backend_stops_a_command_that_goes_silent():
 
 
 def test_failed_build_is_returned_with_its_output_and_return_code():
-    backend = Backend.from_mapping({"build": "gcc main.c"})
+    backend = make_backend(build="gcc main.c")
     run_command, _ = failing_run(b"main.c:3: error: expected ';'\nBuild failed\n")
 
     outputs = run_failing(backend, run_command)
@@ -450,14 +457,14 @@ def test_failed_build_is_returned_with_its_output_and_return_code():
 
 
 def test_failed_command_does_not_raise():
-    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    backend = make_backend(build="gcc main.c", program="flash now")
     run_command, _ = failing_run(b"boom\n")
 
     assert run_failing(backend, run_command) == [failure("build", "boom")]
 
 
 def test_failed_command_keeps_its_real_return_code():
-    backend = Backend.from_mapping({"build": "gcc main.c"})
+    backend = make_backend(build="gcc main.c")
 
     def run_command(command, **kwargs):
         return completed(command, 127, b"not found\n")
@@ -468,7 +475,9 @@ def test_failed_command_keeps_its_real_return_code():
 
 
 def test_failed_program_step_is_returned_after_the_successful_build():
-    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    backend = make_backend(
+        build="gcc main.c", program={"command": "flash now", "retries": 3}
+    )
     run_command, calls = failing_run(b"no device found\n", fail_from=2)
 
     outputs = run_failing(backend, run_command)
@@ -481,7 +490,9 @@ def test_failed_program_step_is_returned_after_the_successful_build():
 
 
 def test_program_step_is_retried_until_it_succeeds():
-    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    backend = make_backend(
+        build="gcc main.c", program={"command": "flash now", "retries": 3}
+    )
     run_command, calls = failing_run(b"usb glitch\n", stage_to_fail=2)
     sleeps = []
 
@@ -493,7 +504,7 @@ def test_program_step_is_retried_until_it_succeeds():
 
 
 def test_program_step_gives_up_after_the_configured_attempts():
-    backend = Backend.from_mapping({"program": "flash now", "program_attempts": 2})
+    backend = make_backend(program={"command": "flash now", "retries": 2})
     run_command, calls = failing_run(b"no device found\n")
     sleeps = []
 
@@ -505,7 +516,7 @@ def test_program_step_gives_up_after_the_configured_attempts():
 
 
 def test_program_step_can_be_attempted_only_once():
-    backend = Backend.from_mapping({"program": "flash now", "program_attempts": 1})
+    backend = make_backend(program={"command": "flash now", "retries": 1})
     run_command, calls = failing_run(b"no device found\n")
     sleeps = []
 
@@ -517,7 +528,7 @@ def test_program_step_can_be_attempted_only_once():
 
 
 def test_build_step_is_never_retried_and_skips_programming():
-    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    backend = make_backend(build="gcc main.c", program="flash now")
     run_command, calls = failing_run(b"syntax error\n", stage_to_fail=1)
     sleeps = []
 
@@ -529,7 +540,7 @@ def test_build_step_is_never_retried_and_skips_programming():
 
 
 def test_timed_out_build_is_returned_as_a_timeout_and_skips_programming():
-    backend = Backend.from_mapping({"build": "gcc main.c", "program": "flash now"})
+    backend = make_backend(build="gcc main.c", program="flash now")
     calls = []
 
     def run_command(command, **kwargs):
@@ -543,7 +554,7 @@ def test_timed_out_build_is_returned_as_a_timeout_and_skips_programming():
 
 
 def test_timed_out_program_step_is_retried_like_a_failure():
-    backend = Backend.from_mapping({"program": "flash now", "program_attempts": 2})
+    backend = make_backend(program={"command": "flash now", "retries": 2})
     runs = iter(
         [completed(("flash",), -9, b"hang\n", timed_out=True), completed(("flash",))]
     )
@@ -557,7 +568,11 @@ def test_timed_out_program_step_is_retried_like_a_failure():
 
 def test_backend_gives_its_idle_timeout_to_every_command():
     backend = Backend.from_mapping(
-        {"build": "gcc main.c", "program": "flash now", "idle_timeout": 30}
+        {
+            "build": {"command": "gcc main.c"},
+            "program": {"command": "flash now"},
+            "idle_timeout": 30,
+        }
     )
     commands = []
 
@@ -572,6 +587,35 @@ def test_backend_gives_its_idle_timeout_to_every_command():
         {"cwd": None, "idle_timeout": 30},
         {"cwd": None, "idle_timeout": 30},
     ]
+
+
+def test_command_run_appends_run_time_extra_args_and_uses_the_working_dir(tmp_path):
+    backend = make_backend(
+        prepare={"command": ["tool", "--board", "{name}"], "extra_args": ["--yaml"]}
+    )
+    commands = []
+
+    output = backend.commands[0].run(
+        "tests/check.py",
+        Device(name="uno"),
+        working_dir=tmp_path,
+        run_command=recording_run(commands, with_kwargs=True),
+        extra_args=["--run-time"],
+    )
+
+    assert output == success("prepare")
+    assert commands == [
+        (
+            ("tool", "--board", "uno", "--yaml", "--run-time"),
+            {"cwd": tmp_path, "idle_timeout": None},
+        )
+    ]
+
+
+@pytest.mark.parametrize("retries", [0, -1])
+def test_command_rejects_fewer_than_one_attempt(retries):
+    with pytest.raises(ValueError, match="at least 1"):
+        BackendCmd("flash", ("flash", "now"), "Flashing", retries=retries)
 
 
 def test_command_extra_args_are_rendered_and_command_retries_internally():
@@ -614,38 +658,78 @@ def test_command_extra_args_are_rendered_and_command_retries_internally():
     assert sleeps == [BackendCmd.RETRY_DELAY_SECONDS]
 
 
-def test_backend_defaults_to_three_program_attempts():
-    assert Backend.from_mapping({"program": "flash now"}).commands[0].retries == 3
+def test_command_is_attempted_once_by_default():
+    assert make_backend(build="gcc").commands[0].retries == 1
 
 
-def test_backend_loads_program_attempts_from_yaml(tmp_path):
+def test_command_loads_retries_and_status_from_yaml(tmp_path):
     path = tmp_path / "backend.yaml"
-    path.write_text("program: flash now\nprogram_attempts: 5\n", encoding="utf-8")
+    path.write_text(
+        "flash:\n  command: flash now\n  retries: 5\n  status: Flashing\n",
+        encoding="utf-8",
+    )
 
-    assert Backend.from_yaml(path).commands[0].retries == 5
+    command = Backend.from_yaml(path).commands[0]
+
+    assert (command.name, command.status, command.retries) == ("flash", "Flashing", 5)
 
 
-@pytest.mark.parametrize("attempts", [0, -1, "3", 1.5, True])
-def test_backend_rejects_invalid_program_attempts(attempts):
-    with pytest.raises(ValueError, match="program_attempts"):
-        Backend.from_mapping({"program": "flash now", "program_attempts": attempts})
+def test_command_status_defaults_to_its_name():
+    assert make_backend(flash="flash now").commands[0].status == "flash"
+
+
+@pytest.mark.parametrize("retries", [0, -1, "3", 1.5, True])
+def test_backend_rejects_invalid_retries(retries):
+    with pytest.raises(ValueError, match="retries"):
+        make_backend(flash={"command": "flash now", "retries": retries})
+
+
+@pytest.mark.parametrize("extra_args", ["--verbose", [1], 3])
+def test_backend_rejects_invalid_extra_args(extra_args):
+    with pytest.raises(ValueError, match="extra_args"):
+        make_backend(flash={"command": "flash now", "extra_args": extra_args})
+
+
+def test_backend_rejects_a_non_string_status():
+    with pytest.raises(ValueError, match="status"):
+        make_backend(flash={"command": "flash now", "status": 1})
+
+
+@pytest.mark.parametrize("command", ["gcc main.c", ["gcc", "main.c"], None])
+def test_backend_requires_each_command_to_be_a_mapping(command):
+    with pytest.raises(ValueError, match="must be a mapping"):
+        Backend.from_mapping({"build": command})
 
 
 def test_backend_has_no_idle_timeout_by_default():
-    assert Backend.from_mapping({"build": "gcc"}).commands[0].idle_timeout is None
+    assert make_backend(build="gcc").commands[0].idle_timeout is None
 
 
 @pytest.mark.parametrize("seconds", [30, 0.5])
 def test_backend_loads_the_idle_timeout(seconds):
-    backend = Backend.from_mapping({"build": "gcc", "idle_timeout": seconds})
+    backend = Backend.from_mapping(
+        {"build": {"command": "gcc"}, "idle_timeout": seconds}
+    )
 
     assert backend.commands[0].idle_timeout == seconds
+
+
+def test_command_idle_timeout_overrides_the_backend_default():
+    backend = Backend.from_mapping(
+        {
+            "build": {"command": "gcc", "idle_timeout": 5},
+            "program": {"command": "flash"},
+            "idle_timeout": 30,
+        }
+    )
+
+    assert [command.idle_timeout for command in backend] == [5, 30]
 
 
 @pytest.mark.parametrize("seconds", [0, -1, "30", True, [1]])
 def test_backend_rejects_an_invalid_idle_timeout(seconds):
     with pytest.raises(ValueError, match="idle_timeout"):
-        Backend.from_mapping({"build": "gcc", "idle_timeout": seconds})
+        Backend.from_mapping({"build": {"command": "gcc"}, "idle_timeout": seconds})
 
 
 def test_cmd_output_keeps_the_name_lines_and_return_code():
@@ -778,11 +862,16 @@ def test_backend_rejects_empty_definition():
         Backend.from_mapping({})
 
 
-@pytest.mark.parametrize("command", ["", [1]])
+@pytest.mark.parametrize("command", ["", [1], None, 5, b"gcc"])
 def test_backend_rejects_invalid_command(command):
     """Backend commands must contain string arguments."""
     with pytest.raises(ValueError, match="must contain a command"):
-        Backend.from_mapping({"build": command})
+        make_backend(build=command)
+
+
+def test_backend_requires_a_command_key():
+    with pytest.raises(ValueError, match="must contain a command"):
+        make_backend(build={"status": "Building"})
 
 
 def test_backend_loads_builtin():
@@ -805,7 +894,9 @@ def test_backend_loads_project_yaml(tmp_path):
         encoding="utf-8",
     )
     definition = tmp_path / "custom.yml"
-    definition.write_text("program: echo program {device}\n", encoding="utf-8")
+    definition.write_text(
+        "program:\n  command: echo program {device}\n", encoding="utf-8"
+    )
 
     backend = Backend.load(project_root=tmp_path)
 
