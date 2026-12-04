@@ -1,8 +1,7 @@
 """Tests: their selectors, lifecycle reports and exported output.
 
 ``Test`` itself lives in ``ottu.test.test`` and is not re-exported here, so that
-modules the test depends on, such as the backend, can import the reports
-without a cycle.
+importing the selectors and reports does not also import the backend.
 """
 
 from .export import TestOutputExporter
