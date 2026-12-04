@@ -17,7 +17,6 @@ from pydantic import (
 
 from ottu.backend import Backend
 from ottu.device import DeviceInput
-from ottu.report import SuiteSkipNotifier, TestReportObserver
 from ottu.suite import (
     InsufficientDevicesError,
     RoleCount,
@@ -26,8 +25,9 @@ from ottu.suite import (
     SuiteCount,
     SuiteDeviceInput,
     SuiteInput,
+    SuiteSkipNotifier,
 )
-from ottu.test_path import TestPathContext, TestPathInput
+from ottu.test import TestPathContext, TestPathInput, TestReportObserver
 
 
 def _as_list(value: Any) -> Any:

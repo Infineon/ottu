@@ -6,9 +6,9 @@ from pathlib import Path
 from ottu.cli.output import CliOutput
 from ottu.device import Device, DeviceInput
 from ottu.device_output import DeviceOutput, DeviceOutputResult
-from ottu.report import SuiteReport, TestReport, TestStatus
-from ottu.test import Test
-from ottu.test_path import TestPath
+from ottu.suite import SuiteReport
+from ottu.test import TestPath, TestReport, TestStatus
+from ottu.test.test import Test
 from rich.console import Console
 from rich.text import Text
 

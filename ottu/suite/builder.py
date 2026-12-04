@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from glob import has_magic
@@ -14,7 +12,6 @@ from ottu.device import (
     DeviceInput,
     DeviceQuery,
 )
-from ottu.report import TestReportObserver
 from ottu.suite.suite import (
     DevicePool,
     Suite,
@@ -25,13 +22,14 @@ from ottu.suite.suite import (
     SuiteRole,
     SuiteSequential,
 )
-from ottu.test import Test, TestOpts
-from ottu.test_path import (
+from ottu.test import (
     TestPath,
     TestPathContext,
     TestPathInput,
     TestPathResolver,
+    TestReportObserver,
 )
+from ottu.test.test import Test, TestOpts
 
 
 class SuiteDeviceInput(BaseModel):
@@ -66,13 +64,15 @@ class SuiteInput:
         """Return whether any test input assigns a role."""
         return any(test_input.role is not None for test_input in self.test_inputs)
 
-    def validator(self) -> type[SuiteInputValidator] | type[SuiteRoleInputValidator]:
+    def validator(
+        self,
+    ) -> "type[SuiteInputValidator] | type[SuiteRoleInputValidator]":
         """Return the validator for this suite input's mode."""
         return SuiteRoleInputValidator if self.is_role_mode() else SuiteInputValidator
 
     def device_resolver(
         self,
-    ) -> type[SuiteDeviceResolver] | type[SuiteRoleDeviceResolver]:
+    ) -> "type[SuiteDeviceResolver] | type[SuiteRoleDeviceResolver]":
         """Return the device resolver for this suite input's mode."""
         return SuiteRoleDeviceResolver if self.is_role_mode() else SuiteDeviceResolver
 

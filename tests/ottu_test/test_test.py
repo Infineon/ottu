@@ -9,12 +9,12 @@ from ottu.device_output import (
     DeviceOutput,
     DeviceOutputOpts,
     DeviceOutputParser,
+    DeviceOutputParserFactory,
     DeviceOutputParserType,
     DeviceOutputResult,
 )
-from ottu.report import TestReportNotifier, TestStatus
-from ottu.test import Test, TestOpts
-from ottu.test_path import TestPath
+from ottu.test import TestPath, TestReportNotifier, TestStatus
+from ottu.test.test import Test, TestOpts
 
 
 def test_test_run_requires_a_backend(tmp_path):
@@ -312,13 +312,13 @@ def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
     backend = Backend.from_mapping({"program": "echo program"})
     parser_opts = []
-    create = DeviceOutputParser.create
+    create = DeviceOutputParserFactory.create
 
     def spy(path, opts=None, **kwargs):
         parser_opts.append(opts)
         return create(path, opts, **kwargs)
 
-    monkeypatch.setattr(DeviceOutputParser, "create", spy)
+    monkeypatch.setattr(DeviceOutputParserFactory, "create", spy)
     monkeypatch.setattr(
         DeviceOutputParser,
         "parse",
@@ -352,13 +352,13 @@ def test_test_run_creates_the_parser_before_the_backend_runs(monkeypatch, tmp_pa
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
     backend = Backend.from_mapping({"program": "echo program"})
     events = []
-    create = DeviceOutputParser.create
+    create = DeviceOutputParserFactory.create
 
     def spy(path, opts=None, **kwargs):
         events.append("parser")
         return create(path, opts, **kwargs)
 
-    monkeypatch.setattr(DeviceOutputParser, "create", spy)
+    monkeypatch.setattr(DeviceOutputParserFactory, "create", spy)
     monkeypatch.setattr(
         Backend,
         "run",
@@ -411,14 +411,14 @@ def test_test_run_passes_the_parsers_build_defines_to_the_backend(
     backend = Backend.from_mapping({"program": "echo program"})
     calls = []
     parsers = []
-    create = DeviceOutputParser.create
+    create = DeviceOutputParserFactory.create
 
     def spy(path, opts=None, **kwargs):
         parser = create(path, opts, **kwargs)
         parsers.append(parser)
         return parser
 
-    monkeypatch.setattr(DeviceOutputParser, "create", spy)
+    monkeypatch.setattr(DeviceOutputParserFactory, "create", spy)
     monkeypatch.setattr(
         Backend,
         "run",

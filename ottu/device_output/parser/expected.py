@@ -1,7 +1,5 @@
 """Parser that compares output with an expected-output file."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from pathlib import Path
 

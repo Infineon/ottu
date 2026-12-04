@@ -1,7 +1,5 @@
 """Declarative embedded backend execution."""
 
-from __future__ import annotations
-
 import os
 import queue
 import shlex
@@ -21,8 +19,7 @@ import yaml
 from ottu.backend.builtins import BACKEND_BUILTINS
 from ottu.config import ProjectConfig
 from ottu.device import Device
-from ottu.report import TestReport, TestReportNotifier, TestStatus
-from ottu.test_path import TestPath
+from ottu.test import TestPath, TestReport, TestReportNotifier, TestStatus
 
 
 class BackendCmdResult(IntEnum):
@@ -50,7 +47,7 @@ class BackendCmdOutput:
         returncode: int,
         *,
         timed_out: bool = False,
-    ) -> BackendCmdOutput:
+    ) -> "BackendCmdOutput":
         """Split captured subprocess output into lines.
 
         A command that was killed for being idle is a timeout. Otherwise only a
@@ -82,7 +79,7 @@ class CommandRun:
         *,
         cwd: str | Path | None = None,
         idle_timeout: float | None = None,
-    ) -> CommandRun:
+    ) -> "CommandRun":
         """Run a command, capture its output, and kill it if it goes idle.
 
         A command is idle when it prints nothing for ``idle_timeout`` seconds;
@@ -163,7 +160,7 @@ class Backend:
     RETRY_DELAY_SECONDS: ClassVar[float] = 1.0
 
     @classmethod
-    def load(cls, project_root: str | Path | None = None) -> Backend:
+    def load(cls, project_root: str | Path | None = None) -> "Backend":
         """Load the backend configured by a project configuration."""
         source = ProjectConfig.from_project_root(project_root).backend
 
@@ -175,21 +172,21 @@ class Backend:
         return cls.from_name(source)
 
     @classmethod
-    def from_name(cls, name: str) -> Backend:
+    def from_name(cls, name: str) -> "Backend":
         """Load a built-in backend by name."""
         if name not in BACKEND_BUILTINS:
             raise ValueError(f"Unknown backend '{name}'.")
         return cls.from_mapping(BACKEND_BUILTINS[name])
 
     @classmethod
-    def from_yaml(cls, path: str | Path) -> Backend:
+    def from_yaml(cls, path: str | Path) -> "Backend":
         """Load a backend definition from a YAML file."""
         with Path(path).open(encoding="utf-8") as definition:
             value = yaml.safe_load(definition) or {}
         return cls.from_mapping(value)
 
     @classmethod
-    def from_mapping(cls, value: Mapping[str, Any]) -> Backend:
+    def from_mapping(cls, value: Mapping[str, Any]) -> "Backend":
         """Build a backend from a parsed YAML mapping."""
         raw_steps = value
         commands = {

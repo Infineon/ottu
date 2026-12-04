@@ -1,7 +1,5 @@
 """Begin and end markers that delimit the output of a test."""
 
-from __future__ import annotations
-
 import uuid
 from dataclasses import dataclass, field
 from re import Pattern, search, sub
@@ -52,7 +50,7 @@ class DeviceOutputFrameOpts:
         )
 
     @classmethod
-    def target_build_args(cls, opts: DeviceOutputFrameOpts | None) -> list[str]:
+    def target_build_args(cls, opts: "DeviceOutputFrameOpts | None") -> list[str]:
         """Return the build defines for the given framing options.
 
         Framing is explicitly enabled or disabled, and the token and markers

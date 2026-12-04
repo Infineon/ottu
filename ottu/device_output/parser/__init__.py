@@ -2,6 +2,7 @@
 
 from .base import Clock, DeviceOutputParser
 from .expected import DeviceOutputParserExpected
+from .factory import DeviceOutputParserFactory
 from .unity import DeviceOutputParserUnity
 
 __all__ = [
@@ -9,4 +10,5 @@ __all__ = [
     "DeviceOutputParser",
     "DeviceOutputParserExpected",
     "DeviceOutputParserUnity",
+    "DeviceOutputParserFactory",
 ]

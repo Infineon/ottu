@@ -5,16 +5,17 @@ from ottu.device import Device
 from ottu.device_output import (
     DeviceOutput,
     DeviceOutputOpts,
-    DeviceOutputParser,
+    DeviceOutputParserFactory,
     DeviceOutputResult,
 )
-from ottu.report import (
+
+from .path import TestPath
+from .report import (
     TestReport,
     TestReportNotifier,
     TestReportObserver,
     TestStatus,
 )
-from ottu.test_path import TestPath
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class Test:
         if device is None:
             raise ValueError("Test device is required.")
 
-        parser = DeviceOutputParser.create(
+        parser = DeviceOutputParserFactory.create(
             self.test_path.absolute_path,
             self.options.output,
         )

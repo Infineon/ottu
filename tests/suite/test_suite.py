@@ -8,7 +8,6 @@ from ottu.device import (
     Device,
     DeviceAccessSerial,
 )
-from ottu.report import QueueTestReportObserver, TestReport
 from ottu.suite import (
     RoleCount,
     Suite,
@@ -18,7 +17,8 @@ from ottu.suite import (
     SuiteRole,
     SuiteSequential,
 )
-from ottu.test import Test, TestOpts, TestPath
+from ottu.test import QueueTestReportObserver, TestPath, TestReport
+from ottu.test.test import Test, TestOpts
 
 
 def make_suite(*, kind=SuiteSequential, devices=(), **values):

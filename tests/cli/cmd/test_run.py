@@ -15,7 +15,10 @@ from ottu.cli.parse import (
     parse_test_path_input,
 )
 from ottu.device import Device, DeviceInput
-from ottu.device_output import DeviceOutputOpts, DeviceOutputParser
+from ottu.device_output import (
+    DeviceOutputOpts,
+    DeviceOutputParserFactory,
+)
 from ottu.plan import Plan
 from ottu.suite import (
     RoleCount,
@@ -28,7 +31,7 @@ from ottu.suite import (
     SuiteRole,
     SuiteRoleInputValidator,
 )
-from ottu.test_path import TestPathContext, TestPathInput
+from ottu.test import TestPathContext, TestPathInput
 
 
 @pytest.fixture(autouse=True)
@@ -45,14 +48,14 @@ def fake_devices_are_connected(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_idle_wait(monkeypatch):
     """Stop reading device output at once when a fake device stays silent."""
-    create = DeviceOutputParser.create
+    create = DeviceOutputParserFactory.create
 
     def create_without_idle_wait(test_path, opts=None, **kwargs):
         opts = opts if opts is not None else DeviceOutputOpts()
         return create(test_path, replace(opts, idle_timeout=0), **kwargs)
 
     monkeypatch.setattr(
-        DeviceOutputParser, "create", staticmethod(create_without_idle_wait)
+        DeviceOutputParserFactory, "create", staticmethod(create_without_idle_wait)
     )
 
 
