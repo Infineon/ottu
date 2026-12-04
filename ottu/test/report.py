@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from enum import Enum
 from multiprocessing import Process
 from multiprocessing import Queue as create_queue
-from multiprocessing.queues import Queue
 from queue import Empty
 from typing import Protocol
 
@@ -50,6 +49,12 @@ class TestReport:
         return self.result is DeviceOutputResult.PASS
 
 
+class _TestReportQueue(Protocol):
+    def put(self, report: TestReport) -> None: ...
+
+    def get_nowait(self) -> TestReport: ...
+
+
 class TestReportObserver(Protocol):
     """Observer notified when a test report changes status."""
 
@@ -72,7 +77,7 @@ class TestReportNotifier:
 class QueueTestReportObserver:
     """Publish a child-process test report to a parent queue."""
 
-    def __init__(self, event_queue: Queue[TestReport]) -> None:
+    def __init__(self, event_queue: _TestReportQueue) -> None:
         self._event_queue = event_queue
 
     def report_changed(self, report: TestReport) -> None:
@@ -80,7 +85,7 @@ class QueueTestReportObserver:
         self._event_queue.put(report)
 
     @property
-    def event_queue(self) -> Queue[TestReport]:
+    def event_queue(self) -> _TestReportQueue:
         """Return the queue this observer publishes to."""
         return self._event_queue
 
@@ -94,14 +99,14 @@ class QueueTestReportRelay:
         self,
         observers: Sequence[TestReportObserver] = (),
         *,
-        event_queue: Queue[TestReport] | None = None,
+        event_queue: _TestReportQueue | None = None,
     ) -> None:
         self._event_queue = event_queue if event_queue is not None else create_queue()
         self._notifier = TestReportNotifier(observers)
         self._processes: list[Process] = []
 
     @property
-    def event_queue(self) -> Queue[TestReport]:
+    def event_queue(self) -> _TestReportQueue:
         """Return the queue shared with child processes."""
         return self._event_queue
 
