@@ -1,8 +1,9 @@
 Backend file
 ============
 
-A backend file defines how to build a test and program a device. It is YAML, and
-is selected with the ``backend`` key of the :doc:`project file <project-file>`.
+A backend file defines an ordered sequence of commands to prepare a device for
+testing. It is YAML, and is selected with the ``backend`` key of the
+:doc:`project file <project-file>`.
 The built-in backends have the same structure. See
 :doc:`/user-guide/backends` for how to write one.
 
@@ -16,27 +17,40 @@ Keys
    * - Key
      - Type
      - Description
-   * - ``build``
+   * - ``command``
      - string or list of strings
-     - Command that builds the test. Run once, never retried.
-   * - ``program``
-     - string or list of strings
-     - Command that programs the device. Retried when it fails.
-   * - ``define_prefix``
+     - Required command template to execute.
+   * - ``status``
      - string
-     - Text written before every build definition. Default ``-D``.
-   * - ``program_attempts``
+     - Description shown while the command is running. Defaults to its name.
+   * - ``retries``
      - integer, at least 1
-     - Number of attempts of ``program``, with a pause of one second between
-       them. Default ``3``.
+     - Number of attempts for this command. Defaults to ``1``.
    * - ``idle_timeout``
      - number of seconds, above 0
-     - A command that prints nothing for this long is killed, and its step
-       fails with a timeout. Any output restarts the wait, so a long build that
-       keeps printing is not stopped. Default: no timeout.
+     - Per-command idle timeout; overrides the backend-level default.
+   * - ``extra_args``
+     - list of strings
+     - Additional arguments appended to the command.
+   * - ``define_prefix``
+     - string
+     - Top-level option. Text written before every build definition. Default
+       ``-D``.
+   * - ``idle_timeout``
+     - number of seconds, above 0
+     - Top-level default idle timeout for commands. Commands that print nothing
+       for this long are killed and fail with a timeout. Any output restarts
+       the wait. Default: no timeout.
 
-At least one of ``build`` and ``program`` must be present. A string command is
-split into arguments like a shell does. Other keys are ignored.
+Each non-reserved top-level key names a command, and its mapping value is
+executed in declaration order. A command string is split into arguments like a
+shell does. A failed command stops the sequence. Each command retries failures
+and timeouts up to its configured attempt count, waiting one second between
+attempts.
+
+The former ``build``/``program`` format remains supported. Its
+``program_attempts`` setting maps to the legacy ``program`` command's retries;
+other legacy commands run once.
 
 Placeholders
 ------------
@@ -56,8 +70,7 @@ Placeholders
    * - ``{address}``
      - Serial port of the device. Only available when the device has one.
    * - ``{defines}``
-     - The build definitions, each preceded by ``define_prefix``. Empty for
-       ``program``.
+     - The build definitions, each preceded by ``define_prefix``.
 
 Alone in an argument, ``{defines}`` is replaced by one argument per definition;
 inside a longer argument, the definitions are joined with spaces. A command
@@ -67,7 +80,7 @@ be doubled.
 Build definitions
 -----------------
 
-ottu adds these to every build; they only reach the build when ``build`` uses
+ottu adds these to every test; they only reach a command when it uses
 ``{defines}``:
 
 ``OTTU_FRAMED_OUTPUT_ENABLED=1``
@@ -90,12 +103,24 @@ Built-in backends
 
       .. code-block:: yaml
 
-         build: arduino-cli compile -b {name} --build-property "compiler.cpp.extra_flags={defines}" {test_path}
-         program: arduino-cli upload {test_path} -b {name} --port {address}
+         build:
+           command: arduino-cli compile -b {name} --build-property "compiler.cpp.extra_flags={defines}" {test_path}
+           status: Building
+           idle_timeout: 20
+         program:
+           command: arduino-cli upload {test_path} -b {name} --port {address}
+           status: Programming
+           retries: 3
+           idle_timeout: 20
 
 The ``debug`` backend does not need a toolchain:
 
 .. code-block:: yaml
 
-   build: sh -c 'echo build {device} {defines}'
-   program: sh -c 'echo program {device}'
+   build:
+     command: sh -c 'echo build {device} {defines}'
+     status: Building
+   program:
+     command: sh -c 'echo program {device}'
+     status: Programming
+     retries: 3
