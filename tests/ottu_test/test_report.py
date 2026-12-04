@@ -66,8 +66,8 @@ class RecordingObserver:
 
 def test_notifier_hands_each_report_to_every_observer_in_order():
     first, second = RecordingObserver(), RecordingObserver()
-    building = make_report(TestStatus.BUILDING)
-    flashing = make_report(TestStatus.FLASHING)
+    building = make_report(TestStatus.BACKEND)
+    flashing = make_report(TestStatus.BACKEND)
 
     notifier = TestReportNotifier((first, second))
     notifier.notify(building)
@@ -89,7 +89,7 @@ def test_queue_observer_publishes_the_report_unchanged():
         def put(self, report):
             queued.append(report)
 
-    report = make_report(TestStatus.BUILDING)
+    report = make_report(TestStatus.BACKEND)
 
     QueueTestReportObserver(FakeQueue()).report_changed(report)
 
@@ -128,7 +128,7 @@ def test_queue_relay_forwards_queued_reports_to_observers():
             self.report = None
             return report
 
-    report = make_report(TestStatus.BUILDING)
+    report = make_report(TestStatus.BACKEND)
     recording_observer = RecordingObserver()
     relay = QueueTestReportRelay(
         (recording_observer,),
