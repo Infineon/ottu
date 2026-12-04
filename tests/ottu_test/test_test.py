@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from ottu.backend import Backend
+from ottu.backend import Backend, BackendCmd, BackendCmdOutput, BackendCmdResult
 from ottu.device import Device, DeviceAccessSerial, DeviceInput
 from ottu.device_output import (
     DeviceOutput,
@@ -13,8 +13,12 @@ from ottu.device_output import (
     DeviceOutputParserType,
     DeviceOutputResult,
 )
-from ottu.test import TestPath, TestReportNotifier, TestStatus
+from ottu.test import TestPath, TestStatus
 from ottu.test.test import Test, TestOpts
+
+
+def successful_backend_command(command, *_args, **_kwargs):
+    return BackendCmdOutput(command.name, (), BackendCmdResult.SUCCESS, 0)
 
 
 def test_test_run_requires_a_backend(tmp_path):
@@ -40,8 +44,9 @@ def test_test_run_invokes_assigned_backend(monkeypatch, tmp_path):
     backend = Backend.from_mapping({"program": "echo program {device}"})
     calls = []
 
-    def run_backend(_backend, test_path, device, **kwargs):
+    def run_backend(command, test_path, device, **kwargs):
         calls.append((test_path, device, kwargs))
+        return successful_backend_command(command)
 
     monkeypatch.setattr(
         DeviceAccessSerial,
@@ -56,7 +61,7 @@ def test_test_run_invokes_assigned_backend(monkeypatch, tmp_path):
         )(),
     )
 
-    monkeypatch.setattr(Backend, "run", run_backend)
+    monkeypatch.setattr(BackendCmd, "run", run_backend)
 
     test = Test(
         test_path,
@@ -67,11 +72,10 @@ def test_test_run_invokes_assigned_backend(monkeypatch, tmp_path):
 
     assert len(calls) == 1
     called_test_path, device, kwargs = calls[0]
-    assert called_test_path == test_path
+    assert called_test_path == test_path.absolute_path
     assert device == test.device
-    assert isinstance(kwargs["notifier"], TestReportNotifier)
     assert kwargs["defines"][0] == "OTTU_FRAMED_OUTPUT_ENABLED=1"
-    assert set(kwargs) == {"notifier", "defines"}
+    assert set(kwargs) == {"defines", "define_prefix"}
     assert test.device.name == "board-1"
 
 
@@ -96,7 +100,7 @@ def test_test_run_propagates_backend_failure(monkeypatch, tmp_path):
     def fail_backend(_backend, _test_path, _device, **_kwargs):
         raise RuntimeError("backend failed")
 
-    monkeypatch.setattr(Backend, "run", fail_backend)
+    monkeypatch.setattr(BackendCmd, "run", fail_backend)
 
     with pytest.raises(RuntimeError, match="backend failed"):
         Test(test_path, device=Device(), backend=backend).run()
@@ -113,9 +117,9 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
         lambda self, device: type("Connection", (), {"close": lambda self: None})(),
     )
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
 
     class Output:
@@ -147,18 +151,61 @@ def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
             events.append(report)
 
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
 
     Test(test_path, device=Device(), backend=backend, observers=(Observer(),)).run()
 
     assert [(event.test_path.file_name, event.status) for event in events] == [
         ("check.py", TestStatus.CONNECTING),
+        ("check.py", TestStatus.BACKEND),
         ("check.py", TestStatus.DONE),
     ]
-    assert [event.result for event in events] == [None, DeviceOutputResult.PASS]
+    assert [event.result for event in events] == [
+        None,
+        None,
+        DeviceOutputResult.PASS,
+    ]
+
+
+def test_test_run_reports_command_status_and_stops_after_failure(monkeypatch, tmp_path):
+    test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
+    backend = Backend.from_mapping(
+        {
+            "compile": {"command": "compile-tool", "status": "Compiling test"},
+            "prepare": {"command": "prepare-tool", "status": "Preparing device"},
+        }
+    )
+    commands = []
+    events = []
+
+    class Observer:
+        def report_changed(self, report):
+            events.append(report)
+
+    def run_command(command, *_args, **_kwargs):
+        commands.append(command.name)
+        return BackendCmdOutput(
+            command.name,
+            ("compiler error",),
+            BackendCmdResult.FAILURE,
+            1,
+        )
+
+    monkeypatch.setattr(BackendCmd, "run", run_command)
+    report = Test(
+        test_path,
+        device=Device(),
+        backend=backend,
+        observers=(Observer(),),
+    ).run()
+
+    assert commands == ["compile"]
+    assert [event.message for event in events if event.message] == ["Compiling test"]
+    assert report.result is DeviceOutputResult.FAIL
+    assert report.output == DeviceOutput(("compiler error",), DeviceOutputResult.FAIL)
 
 
 def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
@@ -186,9 +233,9 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
     )
 
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
 
     report = Test(
@@ -204,6 +251,7 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
     assert report.result is DeviceOutputResult.PASS
     assert statuses == [
         TestStatus.CONNECTING,
+        TestStatus.BACKEND,
         TestStatus.EXECUTING,
         TestStatus.DONE,
     ]
@@ -231,9 +279,9 @@ def test_test_run_uses_expected_output_file(monkeypatch, tmp_path):
         )(),
     )
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
 
     report = Test(
@@ -275,9 +323,9 @@ def test_test_run_detects_unity_output_without_expected_file(
         )(),
     )
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
 
     report = Test(
@@ -296,9 +344,9 @@ def test_test_run_without_connection_passes(monkeypatch, tmp_path):
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
     backend = Backend.from_mapping({"program": "echo program"})
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
 
     report = Test(test_path, device=Device(), backend=backend).run()
@@ -330,9 +378,9 @@ def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path
         lambda self, device: type("Connection", (), {"close": lambda self: None})(),
     )
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
     test = Test(
         test_path,
@@ -360,9 +408,11 @@ def test_test_run_creates_the_parser_before_the_backend_runs(monkeypatch, tmp_pa
 
     monkeypatch.setattr(DeviceOutputParserFactory, "create", spy)
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: events.append("backend"),
+        lambda command, *_args, **_kwargs: (
+            events.append("backend") or successful_backend_command(command)
+        ),
     )
 
     Test(test_path, device=Device(), backend=backend).run()
@@ -384,9 +434,11 @@ def test_test_run_fails_before_building_when_no_parser_can_be_created(
             events.append(report.status)
 
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: built.append(True),
+        lambda command, *_args, **_kwargs: (
+            built.append(True) or successful_backend_command(command)
+        ),
     )
     options = TestOpts(output=DeviceOutputOpts(parser=DeviceOutputParserType.EXP_MATCH))
 
@@ -420,9 +472,11 @@ def test_test_run_passes_the_parsers_build_defines_to_the_backend(
 
     monkeypatch.setattr(DeviceOutputParserFactory, "create", spy)
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: calls.append(kwargs),
+        lambda command, *_args, **kwargs: (
+            calls.append(kwargs) or successful_backend_command(command)
+        ),
     )
 
     Test(test_path, device=Device(), backend=backend).run()
@@ -446,9 +500,9 @@ def test_test_run_skips_output_for_name_only_device(monkeypatch, tmp_path):
     monkeypatch.setattr(DeviceOutputParser, "parse", Output().parse)
 
     monkeypatch.setattr(
-        Backend,
+        BackendCmd,
         "run",
-        lambda _backend, _test_path, _device, **kwargs: None,
+        successful_backend_command,
     )
 
     Test(test_path, device=Device(name="board"), backend=backend).run()
