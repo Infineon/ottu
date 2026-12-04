@@ -21,8 +21,6 @@ The ``ottu`` package is made of small modules with one responsibility each:
        other modules together and renders the console report.
    * - :gh_main:`ottu/config.py`
      - The project file (``.ottu``) model.
-   * - :gh_main:`ottu/test_path.py`
-     - Test selectors: resolution, discovery and exclusion of test files.
    * - :gh_main:`ottu/device`
      - Devices: the device list, device selectors, queries, and the access
        (transport) to the hardware.
@@ -31,21 +29,24 @@ The ``ottu`` package is made of small modules with one responsibility each:
    * - :gh_main:`ottu/device_output`
      - Reading the output of a device under test and interpreting it into a
        result.
-   * - :gh_main:`ottu/test.py`
-     - One test: the sequence connect, build, flash, execute.
+   * - :gh_main:`ottu/test`
+     - One test: test selectors (``path.py``), the sequence connect, build,
+       flash, execute (``test.py``), its progress reports and observers
+       (``report.py``), and the exporter of result files (``export.py``).
    * - :gh_main:`ottu/suite`
-     - Suites: validation and resolution of inputs (builder), and the modes in
-       which tests run on devices (runners).
+     - Suites: validation and resolution of inputs (builder), the modes in
+       which tests run on devices (runners), and the suite reports and
+       observers (``report.py``).
    * - :gh_main:`ottu/plan.py`
      - Test plans: the file model, selection of suites, and combination of
        devices with command-line options.
-   * - :gh_main:`ottu/report.py`
-     - Progress and result events, observers, and the exporter of result files.
 
 Dependencies go downwards: ``cli`` uses ``plan`` and ``suite``, which use
-``test``, which uses ``backend``, ``device`` and ``device_output``. ``report``
-is used by all of them to publish events, and nothing in the core depends on
-``cli``.
+``test``, which uses ``backend``, ``device`` and ``device_output``. There is no
+general reporter: each module defines and publishes its own reports, and the
+modules above it aggregate them. ``ottu.test`` does not import ``Test`` in its
+``__init__``, so ``backend`` can use the test reports without a cycle. Nothing
+in the core depends on ``cli``.
 
 Life of an ``ottu run``
 -----------------------
@@ -151,7 +152,7 @@ ends or the device goes idle. ``DeviceOutputFrame`` is a small state machine
 that recognizes the begin and end markers. Subclasses decide the result from
 the captured lines: ``DeviceOutputParserExpected`` compares them with the
 ``.exp`` file and ``DeviceOutputParserUnity`` reads the Unity summary.
-``DeviceOutputParser.create`` selects the parser for a test.
+``DeviceOutputParserFactory.create`` selects the parser for a test.
 
 Concurrency and reporting
 ~~~~~~~~~~~~~~~~~~~~~~~~~

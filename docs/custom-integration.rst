@@ -91,9 +91,8 @@ receive its events with an observer:
    from pathlib import Path
 
    from ottu.backend import Backend
-   from ottu.report import TestReport, TestStatus
    from ottu.suite import SuiteBuilder, SuiteInput
-   from ottu.test_path import TestPathContext, TestPathInput
+   from ottu.test import TestPathContext, TestPathInput, TestReport, TestStatus
 
 
    class Collector:
@@ -136,7 +135,7 @@ the test path, the status, the device, and the output with its result.
 
 Observers receive the reports in the parent process, also for tests that run in
 parallel. The ``TestOutputExporter`` and ``CliOutput`` of the command line are
-observers of this kind, and a good reference (:gh_main:`ottu/report.py`,
+observers of this kind, and a good reference (:gh_main:`ottu/test/report.py`,
 :gh_main:`ottu/cli/output.py`).
 
 .. _custom-transport:
