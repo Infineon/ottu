@@ -6,7 +6,7 @@ import shlex
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -287,6 +287,6 @@ class Backend:
         ):
             raise ValueError(f"Backend '{label}' must be a positive number.")
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[BackendCmd]:
         """Return a fresh ordered iterator for one test execution."""
         return iter(self.commands)
