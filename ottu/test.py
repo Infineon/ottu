@@ -2,11 +2,11 @@ from dataclasses import dataclass, field
 
 from ottu.backend import Backend
 from ottu.device import Device
-from ottu.output import (
-    TestOutput,
-    TestOutputOpts,
-    TestOutputParser,
-    TestResult,
+from ottu.device_output import (
+    DeviceOutput,
+    DeviceOutputOpts,
+    DeviceOutputParser,
+    DeviceOutputResult,
 )
 from ottu.report import (
     TestReport,
@@ -22,7 +22,7 @@ class TestOpts:
     """Execution options associated with one test."""
 
     role: str | None = None
-    output: TestOutputOpts = field(default_factory=TestOutputOpts)
+    output: DeviceOutputOpts = field(default_factory=DeviceOutputOpts)
 
     def __post_init__(self) -> None:
         self._validate_role(self.role)
@@ -54,7 +54,7 @@ class Test:
         if device is None:
             raise ValueError("Test device is required.")
 
-        parser = TestOutputParser.create(
+        parser = DeviceOutputParser.create(
             self.test_path.absolute_path,
             self.options.output,
         )
@@ -75,14 +75,14 @@ class Test:
             if connection is not None:
                 connection.close()
         if output is None:
-            output = TestOutput((), TestResult.PASS)
+            output = DeviceOutput((), DeviceOutputResult.PASS)
         return self._notify(TestStatus.DONE, output=output)
 
     def _notify(
         self,
         status: TestStatus,
         *,
-        output: TestOutput | None = None,
+        output: DeviceOutput | None = None,
     ) -> TestReport:
         """Report a status change of this test to its observers."""
         report = TestReport(self.test_path, status, device=self.device, output=output)

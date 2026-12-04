@@ -12,7 +12,7 @@ from typing import Protocol, runtime_checkable
 
 from ottu.config import ProjectConfig
 from ottu.device import Device
-from ottu.output import TestOutput, TestResult
+from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.test_path import TestPath
 
 
@@ -37,18 +37,18 @@ class TestReport:
     test_path: TestPath
     status: TestStatus
     device: Device | None = None
-    output: TestOutput | None = None
+    output: DeviceOutput | None = None
     message: str | None = None
 
     @property
-    def result(self) -> TestResult | None:
+    def result(self) -> DeviceOutputResult | None:
         """The verdict of the test, if its output has been interpreted."""
         return self.output.result if self.output is not None else None
 
     @property
     def passed(self) -> bool:
         """Whether the test finished with a passing result."""
-        return self.result is TestResult.PASS
+        return self.result is DeviceOutputResult.PASS
 
 
 class TestReportObserver(Protocol):
