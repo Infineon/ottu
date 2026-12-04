@@ -381,7 +381,7 @@ def test_test_suite_returns_each_test_in_order(tmp_path):
     """A suite iterates over all collected tests in order."""
     first = TestPath(tmp_path / "first.py", tmp_path / "first.py", None, "first.py")
     second = TestPath(tmp_path / "second.py", tmp_path / "second.py", None, "second.py")
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
 
     reports = make_suite(
         options=SuiteOpts(),
@@ -587,7 +587,7 @@ def test_suite_runs_plain_tests_directly(monkeypatch):
             events.append(("join", self.args[0]))
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
     test = Test(
         TestPath(Path("first.py"), Path("first.py"), None, "first.py"),
         TestOpts(),
@@ -673,7 +673,7 @@ def test_replicated_runner_starts_requested_process_count(monkeypatch):
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
     first = Test(
         TestPath("first.py", "first.py", None, "first.py"),
         TestOpts(),
@@ -718,7 +718,7 @@ def test_replicated_runner_runs_each_test_file_as_a_parallel_group(monkeypatch):
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
     first = Test(
         TestPath("first.py", "first.py", None, "first.py"),
         TestOpts(),
@@ -776,7 +776,7 @@ def test_replicated_runner_routes_single_tests_through_a_sub_suite(monkeypatch):
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
     second = Test(
         TestPath("second.py", "second.py", None, "second.py"),
         TestOpts(),
@@ -878,7 +878,7 @@ def test_run_test_queues_a_report_through_the_observer():
         def put(self, report):
             published.append(report)
 
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
     test = Test(
         TestPath(Path("check.py"), Path("check.py"), None, "check.py"),
         TestOpts(),
@@ -900,7 +900,7 @@ def test_run_job_queues_a_plain_test_report():
         def put(self, report):
             published.append(report)
 
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
     test = Test(
         TestPath(Path("check.py"), Path("check.py"), None, "check.py"),
         TestOpts(),
@@ -938,7 +938,7 @@ def test_replicated_runner_queues_a_plain_test_report(monkeypatch):
             pass
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
-    backend = Backend.from_mapping({"program": "true"})
+    backend = Backend.from_mapping({"program": {"command": "true"}})
     test = Test(
         TestPath(Path("check.py"), Path("check.py"), None, "check.py"),
         TestOpts(),
