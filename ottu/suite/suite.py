@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
@@ -8,15 +6,14 @@ from multiprocessing import Process
 from pydantic import BaseModel, ConfigDict, Field
 
 from ottu.device import Device
-from ottu.report import (
+from ottu.suite.report import SuiteReport, SuiteReportNotifier
+from ottu.test import (
     QueueTestReportObserver,
     QueueTestReportRelay,
-    SuiteReport,
-    SuiteReportNotifier,
     TestReport,
     TestReportObserver,
 )
-from ottu.test import Test
+from ottu.test.test import Test
 
 DevicePool = dict[str | None, tuple[Device, ...]]
 

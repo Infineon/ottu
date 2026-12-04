@@ -22,8 +22,8 @@ from ottu.suite import (
     SuiteRoleDeviceResolver,
     SuiteSequential,
 )
-from ottu.test import Test, TestOpts, TestPath
-from ottu.test_path import TestPathContext, TestPathInput
+from ottu.test import TestPath, TestPathContext, TestPathInput
+from ottu.test.test import Test, TestOpts
 
 
 def suite_device_input(role=None, **values):

@@ -10,9 +10,8 @@ from ottu.backend import Backend, BackendCmdOutput, BackendCmdResult
 from ottu.backend.backend import CommandRun
 from ottu.backend.builtins import BACKEND_BUILTINS
 from ottu.device import Device, DeviceInput
-from ottu.report import TestReportNotifier, TestStatus
-from ottu.test import Test
-from ottu.test_path import TestPath
+from ottu.test import TestPath, TestReportNotifier, TestStatus
+from ottu.test.test import Test
 
 RUN_KWARGS = {"cwd": None, "idle_timeout": None}
 

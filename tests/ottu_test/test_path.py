@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from ottu.test_path import (
+from ottu.test import (
     TestPath,
     TestPathContext,
     TestPathInput,

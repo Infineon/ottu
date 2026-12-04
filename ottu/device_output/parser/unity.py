@@ -1,7 +1,5 @@
 """Parser for Unity test-run summaries."""
 
-from __future__ import annotations
-
 from re import compile as compile_regex
 
 from ..opts import DeviceOutputParserType

@@ -1,7 +1,5 @@
 """Verdict of a test and the output it is interpreted from."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from enum import Enum
 
