@@ -1,16 +1,13 @@
 """Generic parser: reads device output and delegates the verdict to subclasses."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from pathlib import Path
 from time import monotonic
 
 from ottu.device import DeviceConnection
 
 from ..framing import DeviceOutputFrame
-from ..opts import DeviceOutputOpts, DeviceOutputParserType
+from ..opts import DeviceOutputOpts
 from ..result import DeviceOutput, DeviceOutputResult
 
 Clock = Callable[[], float]
@@ -22,35 +19,6 @@ class DeviceOutputParser:
 
     opts: DeviceOutputOpts
     clock: Clock = field(default=monotonic, kw_only=True)
-
-    @classmethod
-    def create(
-        cls,
-        test_path: Path,
-        opts: DeviceOutputOpts | None = None,
-        *,
-        clock: Clock = monotonic,
-    ) -> DeviceOutputParser:
-        """Select the parser for a test.
-
-        Without options, new default ones are used. With the auto parser, a
-        sibling .exp file selects expected-output matching; otherwise the output
-        is checked as Unity output, and is unverified when it is not.
-        """
-        # Imported here because the subclasses import this module.
-        from .expected import DeviceOutputParserExpected
-        from .unity import DeviceOutputParserUnity
-
-        opts = opts if opts is not None else DeviceOutputOpts()
-        expected_file = DeviceOutputParserExpected.expected_file_for(test_path)
-        if opts.parser is DeviceOutputParserType.EXP_MATCH and expected_file is None:
-            raise FileNotFoundError(f"No expected-output file for {test_path}.")
-        if (
-            expected_file is not None
-            and opts.parser is not DeviceOutputParserType.UNITY
-        ):
-            return DeviceOutputParserExpected(opts, expected_file, clock=clock)
-        return DeviceOutputParserUnity(opts, clock=clock)
 
     def parse(self, connection: DeviceConnection) -> DeviceOutput:
         """Read output until the frame ends or idle, and return the result.

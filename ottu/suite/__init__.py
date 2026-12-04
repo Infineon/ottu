@@ -10,6 +10,13 @@ from .builder import (
     SuiteRoleDeviceResolver,
     SuiteRoleInputValidator,
 )
+from .report import (
+    SuiteReport,
+    SuiteReportNotifier,
+    SuiteReportObserver,
+    SuiteSkipNotifier,
+    SuiteSkipObserver,
+)
 from .suite import (
     DevicePool,
     RoleCount,
@@ -36,8 +43,13 @@ __all__ = [
     "SuiteInputValidator",
     "SuiteOpts",
     "SuiteReplicated",
+    "SuiteReport",
+    "SuiteReportNotifier",
+    "SuiteReportObserver",
     "SuiteRole",
     "SuiteRoleDeviceResolver",
     "SuiteRoleInputValidator",
     "SuiteSequential",
+    "SuiteSkipNotifier",
+    "SuiteSkipObserver",
 ]

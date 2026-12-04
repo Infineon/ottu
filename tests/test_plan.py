@@ -3,9 +3,8 @@
 import pytest
 from ottu.cli.parse import parse_suite_count, parse_suite_device_input
 from ottu.plan import Plan, PlanSuiteInput, PlanTestInput
-from ottu.report import TestReport
 from ottu.suite import RoleCount, Suite, SuiteReplicated, SuiteRole
-from ottu.test_path import TestPathContext
+from ottu.test import TestPathContext, TestReport
 
 
 class RecordingObserver:

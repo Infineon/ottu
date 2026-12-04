@@ -1,7 +1,5 @@
 """Options for capturing and interpreting the output of a test."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from enum import Enum
 

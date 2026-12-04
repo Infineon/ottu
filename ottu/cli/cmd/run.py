@@ -13,9 +13,8 @@ from ottu.cli.parse import (
     parse_suite_input,
 )
 from ottu.plan import Plan
-from ottu.report import TestOutputExporter
 from ottu.suite import SuiteBuilder
-from ottu.test_path import TestPathContext
+from ottu.test import TestOutputExporter, TestPathContext
 
 
 @click.command()

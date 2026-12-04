@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from ottu.device import DeviceInput
 from ottu.suite import RoleCount, SuiteCount, SuiteDeviceInput, SuiteInput
-from ottu.test_path import TestPathInput
+from ottu.test import TestPathInput
 
 
 def parse_mapping(value: str, *, json_values: bool = False) -> dict[str | None, Any]:

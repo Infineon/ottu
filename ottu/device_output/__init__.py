@@ -5,6 +5,7 @@ from .opts import DeviceOutputOpts, DeviceOutputParserType
 from .parser import (
     DeviceOutputParser,
     DeviceOutputParserExpected,
+    DeviceOutputParserFactory,
     DeviceOutputParserUnity,
 )
 from .result import DeviceOutput, DeviceOutputResult
@@ -19,4 +20,5 @@ __all__ = [
     "DeviceOutputParserType",
     "DeviceOutputParserUnity",
     "DeviceOutputResult",
+    "DeviceOutputParserFactory",
 ]

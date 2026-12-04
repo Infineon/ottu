@@ -12,8 +12,8 @@ from rich.text import Text
 
 from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
-from ottu.report import SuiteReport, TestReport, TestStatus
-from ottu.test_path import TestPath
+from ottu.suite import SuiteReport
+from ottu.test import TestPath, TestReport, TestStatus
 
 
 class CliOutput:
