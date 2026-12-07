@@ -13,7 +13,7 @@ from rich.text import Text
 from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.suite.report import SuiteReport
-from ottu.test import TestOutput, TestPath, TestReport, TestResult, TestStatus
+from ottu.test import TestOutput, TestPath, TestReport, TestResult
 
 
 class CliOutput:
@@ -133,7 +133,7 @@ class CliOutput:
     ) -> None:
         report = TestReport(
             test_path,
-            TestStatus(status),
+            status,
             device=device,
             output=TestOutput.from_device(DeviceOutput((), DeviceOutputResult(result)))
             if result is not None
@@ -172,7 +172,7 @@ class CliOutput:
         else:
             self._reports[report_index] = report
 
-        if report.status is TestStatus.DONE:
+        if report.finished:
             self._spinners.pop(report_key, None)
         else:
             spinner = self._spinners.get(report_key)
@@ -328,17 +328,12 @@ class CliOutput:
 
     @staticmethod
     def _display_status(report: TestReport) -> str:
-        """Return the result of a finished test, else its lifecycle status."""
-        if report.status is TestStatus.DONE and report.result is not None:
-            failed_command = (
-                report.output.failed_command if report.output is not None else None
-            )
-            if failed_command is not None:
-                return f"{report.result.value} ({failed_command})"
-            return str(report.result.value)
-        if report.status is TestStatus.BACKEND and report.message:
-            return report.message
-        return str(report.status.value)
+        """Return the result of a finished test, else its status."""
+        if not report.finished:
+            return report.status
+        if report.failed_command is not None:
+            return f"{report.result.value} ({report.failed_command})"
+        return str(report.result.value)
 
     @staticmethod
     def _test_name(test_path: TestPath) -> str:
