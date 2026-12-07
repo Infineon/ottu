@@ -68,7 +68,8 @@ order they appear:
    idle_timeout: 120
 
 Each command has a required ``command`` (string or argument list), an optional
-``status`` description, a ``retries`` attempt count (default ``1``), an
+``status`` (the status of the test while the command runs, shown in the terminal
+and in its report), a ``retries`` attempt count (default ``1``), an
 optional per-command ``idle_timeout``, and optional ``extra_args`` appended
 to its command. A failed command stops the sequence. Retries are handled by
 the command itself, with a one-second pause between attempts.

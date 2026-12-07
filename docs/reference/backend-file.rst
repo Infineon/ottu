@@ -22,7 +22,8 @@ Keys
      - Required command template to execute.
    * - ``status``
      - string
-     - Description shown while the command is running. Defaults to its name.
+     - Status of the test while the command is running. It is shown in the
+       terminal and set as the status of the test report. Defaults to its name.
    * - ``retries``
      - integer, at least 1
      - Number of attempts for this command. Defaults to ``1``.

@@ -149,7 +149,7 @@ ottu builds the test, uploads it to the board, reads its output and prints:
          ─────────────────────────────────────────────────
 
 While the test runs, its line shows each step: ``connecting``, ``building``,
-``flashing`` and ``executing``. The port in your output will differ.
+``building``, ``programming`` and ``executing``. The port in your output will differ.
 
 .. note::
 
