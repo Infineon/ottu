@@ -16,7 +16,6 @@ from .report import (
     TestReport,
     TestReportNotifier,
     TestReportObserver,
-    TestStatus,
 )
 
 
@@ -61,12 +60,12 @@ class Test:
             self.test_path.absolute_path,
             self.options.output,
         )
-        self._notify(TestStatus.CONNECTING)
+        self._notify("connecting")
         connection = device.connect()
         output: TestOutput | None = None
         try:
             for command in self.backend:
-                self._notify(TestStatus.BACKEND, message=command.status)
+                self._notify(command.status)
                 command_output = command.run(
                     self.test_path.absolute_path,
                     device,
@@ -77,21 +76,20 @@ class Test:
                     output = TestOutput.from_backend(command_output)
                     break
             if output is None and connection is not None:
-                self._notify(TestStatus.EXECUTING)
+                self._notify("executing")
                 output = TestOutput.from_device(parser.parse(connection))
         finally:
             if connection is not None:
                 connection.close()
         if output is None:
             output = TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
-        return self._notify(TestStatus.DONE, output=output)
+        return self._notify("done", output=output)
 
     def _notify(
         self,
-        status: TestStatus,
+        status: str,
         *,
         output: TestOutput | None = None,
-        message: str | None = None,
     ) -> TestReport:
         """Report a status change of this test to its observers."""
         report = TestReport(
@@ -99,7 +97,6 @@ class Test:
             status,
             device=self.device,
             output=output,
-            message=message,
         )
         self.notifier.notify(report)
         return report

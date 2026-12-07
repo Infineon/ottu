@@ -19,7 +19,6 @@ from .report import (
     TestReportNotifier,
     TestReportObserver,
     TestResult,
-    TestStatus,
 )
 
 __all__ = [
@@ -35,5 +34,4 @@ __all__ = [
     "TestReportNotifier",
     "TestReportObserver",
     "TestResult",
-    "TestStatus",
 ]
