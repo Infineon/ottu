@@ -14,15 +14,18 @@ from .path import (
 from .report import (
     QueueTestReportObserver,
     QueueTestReportRelay,
+    TestOutput,
     TestReport,
     TestReportNotifier,
     TestReportObserver,
+    TestResult,
     TestStatus,
 )
 
 __all__ = [
     "QueueTestReportObserver",
     "QueueTestReportRelay",
+    "TestOutput",
     "TestOutputExporter",
     "TestPath",
     "TestPathContext",
@@ -31,5 +34,6 @@ __all__ = [
     "TestReport",
     "TestReportNotifier",
     "TestReportObserver",
+    "TestResult",
     "TestStatus",
 ]

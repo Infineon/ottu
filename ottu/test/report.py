@@ -8,6 +8,7 @@ from multiprocessing import Queue as create_queue
 from queue import Empty
 from typing import Protocol
 
+from ottu.backend.result import BackendCmdOutput
 from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
 
@@ -25,6 +26,64 @@ class TestStatus(str, Enum):
     DONE = "done"
 
 
+class TestResult(str, Enum):
+    """Verdict of a finished test."""
+
+    PASS = "PASS"
+    FAIL = "FAIL"
+    UNVERIFIED = "UNVERIFIED"
+
+
+_DEVICE_RESULTS = {
+    DeviceOutputResult.PASS: TestResult.PASS,
+    DeviceOutputResult.FAIL: TestResult.FAIL,
+    DeviceOutputResult.UNVERIFIED: TestResult.UNVERIFIED,
+}
+
+
+@dataclass(frozen=True)
+class TestOutput:
+    """The output that decided a test, and the verdict taken from it.
+
+    The source is a backend command output when a backend command stopped the
+    test, and a device output when the test ran on the device. The result is
+    ``None`` while the source carries no verdict yet.
+    """
+
+    source: BackendCmdOutput | DeviceOutput
+    result: TestResult | None = None
+
+    @classmethod
+    def from_device(cls, output: DeviceOutput) -> "TestOutput":
+        """Take the verdict from the output interpreted from the device."""
+        result = _DEVICE_RESULTS[output.result] if output.result is not None else None
+        return cls(output, result)
+
+    @classmethod
+    def from_backend(cls, output: BackendCmdOutput) -> "TestOutput":
+        """Fail the test because a backend command did not succeed."""
+        return cls(output, TestResult.FAIL)
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        """The captured output lines."""
+        return self.source.lines
+
+    @property
+    def stage(self) -> TestStatus:
+        """The lifecycle stage that produced the output."""
+        if isinstance(self.source, DeviceOutput):
+            return TestStatus.EXECUTING
+        return TestStatus.BACKEND
+
+    @property
+    def failed_command(self) -> str | None:
+        """Name of the backend command that stopped the test, if one did."""
+        if isinstance(self.source, DeviceOutput):
+            return None
+        return self.source.name
+
+
 @dataclass(frozen=True)
 class TestReport:
     """Lifecycle report of one resolved test path.
@@ -36,18 +95,18 @@ class TestReport:
     test_path: TestPath
     status: TestStatus
     device: Device | None = None
-    output: DeviceOutput | None = None
+    output: TestOutput | None = None
     message: str | None = None
 
     @property
-    def result(self) -> DeviceOutputResult | None:
+    def result(self) -> TestResult | None:
         """The verdict of the test, if its output has been interpreted."""
         return self.output.result if self.output is not None else None
 
     @property
     def passed(self) -> bool:
         """Whether the test finished with a passing result."""
-        return self.result is DeviceOutputResult.PASS
+        return self.result is TestResult.PASS
 
 
 class _TestReportQueue(Protocol):

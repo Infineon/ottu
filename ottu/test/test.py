@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 
-from ottu.backend import Backend, BackendCmdResult
+from ottu.backend.backend import Backend
+from ottu.backend.result import BackendCmdResult
 from ottu.device import Device
 from ottu.device_output import (
     DeviceOutput,
@@ -11,6 +12,7 @@ from ottu.device_output import (
 
 from .path import TestPath
 from .report import (
+    TestOutput,
     TestReport,
     TestReportNotifier,
     TestReportObserver,
@@ -61,7 +63,7 @@ class Test:
         )
         self._notify(TestStatus.CONNECTING)
         connection = device.connect()
-        output = None
+        output: TestOutput | None = None
         try:
             for command in self.backend:
                 self._notify(TestStatus.BACKEND, message=command.status)
@@ -72,23 +74,23 @@ class Test:
                     define_prefix=self.backend.define_prefix,
                 )
                 if command_output.result is not BackendCmdResult.SUCCESS:
-                    output = DeviceOutput(command_output.lines, DeviceOutputResult.FAIL)
+                    output = TestOutput.from_backend(command_output)
                     break
             if output is None and connection is not None:
                 self._notify(TestStatus.EXECUTING)
-                output = parser.parse(connection)
+                output = TestOutput.from_device(parser.parse(connection))
         finally:
             if connection is not None:
                 connection.close()
         if output is None:
-            output = DeviceOutput((), DeviceOutputResult.PASS)
+            output = TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
         return self._notify(TestStatus.DONE, output=output)
 
     def _notify(
         self,
         status: TestStatus,
         *,
-        output: DeviceOutput | None = None,
+        output: TestOutput | None = None,
         message: str | None = None,
     ) -> TestReport:
         """Report a status change of this test to its observers."""
