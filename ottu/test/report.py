@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from multiprocessing import Process
 from multiprocessing import Queue as create_queue
 from queue import Empty
@@ -15,7 +15,7 @@ from ottu.device_output import DeviceOutput, DeviceOutputResult
 from .path import TestPath
 
 
-class TestResult(str, Enum):
+class TestResult(StrEnum):
     """Verdict of a finished test."""
 
     PASS = "PASS"

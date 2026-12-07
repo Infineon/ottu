@@ -1,10 +1,10 @@
 """Verdict of a test and the output it is interpreted from."""
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 
-class DeviceOutputResult(str, Enum):
+class DeviceOutputResult(StrEnum):
     """
     Verdict of a finished test.
     """
