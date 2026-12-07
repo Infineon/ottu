@@ -44,8 +44,12 @@ The ``ottu`` package is made of small modules with one responsibility each:
 Dependencies go downwards: ``cli`` uses ``plan`` and ``suite``, which use
 ``test``, which uses ``backend``, ``device`` and ``device_output``. There is no
 general reporter: each module defines and publishes its own reports, and the
-modules above it aggregate them. ``ottu.test`` does not import ``Test`` in its
-``__init__``, so ``backend`` can use the test reports without a cycle. Nothing
+modules above it aggregate them. The ``backend``, ``suite`` and ``cli``
+packages re-export nothing from their ``__init__``: import ``Backend`` from
+``ottu.backend.backend``, the command results from ``ottu.backend.result`` and
+``SuiteBuilder`` from ``ottu.suite.builder``. This lets the test reports use the
+backend results without loading the backend runner, and keeps the imports free
+of cycles. ``ottu.test`` also leaves ``Test`` out of its ``__init__``. Nothing
 in the core depends on ``cli``.
 
 Life of an ``ottu run``

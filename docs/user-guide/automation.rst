@@ -48,12 +48,14 @@ Decide pass or fail
 
 Until the exit status reflects the results, check the console output yourself. A
 finished suite ends with a summary line such as ``2 passed, 1 failed``, and each
-test line ends with its result (``UNVERIFIED`` may also deserve attention). For example, in a shell script:
+test line ends with its result (``UNVERIFIED`` may also deserve attention). A
+test whose build or flash command failed ends with ``FAIL`` and the name of the
+command, for example ``FAIL (flash)``. For example, in a shell script:
 
 .. code-block:: bash
 
    ottu run --plan plan.yaml --dev-list bench.yaml | tee ottu.log
-   if grep -qE ' FAIL *$' ottu.log; then exit 1; fi
+   if grep -qE ' FAIL( \(.*\))? *$' ottu.log; then exit 1; fi
 
 An error that is not a test failure, such as a missing device or an invalid file,
 stops the run and makes the command exit with a non-zero status. A build or flash
