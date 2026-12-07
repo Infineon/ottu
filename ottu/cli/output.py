@@ -12,8 +12,8 @@ from rich.text import Text
 
 from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
-from ottu.suite import SuiteReport
-from ottu.test import TestPath, TestReport, TestStatus
+from ottu.suite.report import SuiteReport
+from ottu.test import TestOutput, TestPath, TestReport, TestResult, TestStatus
 
 
 class CliOutput:
@@ -135,7 +135,7 @@ class CliOutput:
             test_path,
             TestStatus(status),
             device=device,
-            output=DeviceOutput((), DeviceOutputResult(result))
+            output=TestOutput.from_device(DeviceOutput((), DeviceOutputResult(result)))
             if result is not None
             else None,
         )
@@ -219,9 +219,9 @@ class CliOutput:
         summary = [
             f"{count} {label}"
             for result, label in (
-                (DeviceOutputResult.PASS, "passed"),
-                (DeviceOutputResult.FAIL, "failed"),
-                (DeviceOutputResult.UNVERIFIED, "unverified"),
+                (TestResult.PASS, "passed"),
+                (TestResult.FAIL, "failed"),
+                (TestResult.UNVERIFIED, "unverified"),
                 (None, "incomplete"),
             )
             if (count := sum(item is result for item in results)) > 0
@@ -323,13 +323,18 @@ class CliOutput:
         display_name = cls._display_name(report.test_path, device_index)
         text = Text(f"{display_name:<{name_width}}{column_gap}")
         status = cls._display_status(report)
-        text.append(status, style=cls._STATUS_COLORS.get(status, "blue"))
+        text.append(status, style=cls._status_color(status))
         return text
 
     @staticmethod
     def _display_status(report: TestReport) -> str:
         """Return the result of a finished test, else its lifecycle status."""
         if report.status is TestStatus.DONE and report.result is not None:
+            failed_command = (
+                report.output.failed_command if report.output is not None else None
+            )
+            if failed_command is not None:
+                return f"{report.result.value} ({failed_command})"
             return str(report.result.value)
         if report.status is TestStatus.BACKEND and report.message:
             return report.message
@@ -388,7 +393,12 @@ class CliOutput:
         return device_indexes.get(cls._device_identity(device))
 
     @classmethod
+    def _status_color(cls, status: str) -> str:
+        """Return the color of a status, ignoring a ``(command)`` suffix."""
+        return cls._STATUS_COLORS.get(status.partition(" (")[0], "blue")
+
+    @classmethod
     def _status_text(cls, status: str) -> Text:
         text = Text()
-        text.append(status, style=cls._STATUS_COLORS.get(status, "blue"))
+        text.append(status, style=cls._status_color(status))
         return text

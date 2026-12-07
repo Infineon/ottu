@@ -2,13 +2,16 @@
 
 import queue
 
+from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.test import (
     QueueTestReportObserver,
     QueueTestReportRelay,
+    TestOutput,
     TestPath,
     TestReport,
     TestReportNotifier,
+    TestResult,
     TestStatus,
 )
 
@@ -17,14 +20,14 @@ def make_report(status, result=None):
     return TestReport(
         TestPath("check.py", "check.py", None, "check.py"),
         status,
-        output=DeviceOutput((), result) if result is not None else None,
+        output=TestOutput(DeviceOutput(()), result) if result is not None else None,
     )
 
 
 def test_report_passes_only_with_passing_result():
-    assert make_report(TestStatus.DONE, DeviceOutputResult.PASS).passed
-    assert not make_report(TestStatus.DONE, DeviceOutputResult.FAIL).passed
-    assert not make_report(TestStatus.DONE, DeviceOutputResult.UNVERIFIED).passed
+    assert make_report(TestStatus.DONE, TestResult.PASS).passed
+    assert not make_report(TestStatus.DONE, TestResult.FAIL).passed
+    assert not make_report(TestStatus.DONE, TestResult.UNVERIFIED).passed
 
 
 def test_report_without_result_has_not_passed():
@@ -32,12 +35,9 @@ def test_report_without_result_has_not_passed():
 
 
 def test_report_result_comes_from_its_output():
-    assert (
-        make_report(TestStatus.DONE, DeviceOutputResult.FAIL).result
-        is DeviceOutputResult.FAIL
-    )
-    assert make_report(TestStatus.DONE, DeviceOutputResult.UNVERIFIED).result is (
-        DeviceOutputResult.UNVERIFIED
+    assert make_report(TestStatus.DONE, TestResult.FAIL).result is TestResult.FAIL
+    assert make_report(TestStatus.DONE, TestResult.UNVERIFIED).result is (
+        TestResult.UNVERIFIED
     )
 
 
@@ -49,11 +49,31 @@ def test_report_has_no_result_while_its_output_is_not_judged():
     report = TestReport(
         TestPath("check.py", "check.py", None, "check.py"),
         TestStatus.EXECUTING,
-        output=DeviceOutput(("partial",)),
+        output=TestOutput.from_device(DeviceOutput(("partial",))),
     )
 
     assert report.result is None
     assert not report.passed
+
+
+def test_device_output_keeps_its_verdict_and_has_no_failed_command():
+    output = TestOutput.from_device(DeviceOutput(("FAIL",), DeviceOutputResult.FAIL))
+
+    assert output.result is TestResult.FAIL
+    assert output.lines == ("FAIL",)
+    assert output.stage is TestStatus.EXECUTING
+    assert output.failed_command is None
+
+
+def test_backend_output_fails_the_test_and_names_the_command():
+    output = TestOutput.from_backend(
+        BackendCmdOutput("flash", ("no device",), BackendCmdResult.TIMEOUT, 1)
+    )
+
+    assert output.result is TestResult.FAIL
+    assert output.lines == ("no device",)
+    assert output.stage is TestStatus.BACKEND
+    assert output.failed_command == "flash"
 
 
 class RecordingObserver:
