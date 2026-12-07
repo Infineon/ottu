@@ -10,16 +10,22 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any, ClassVar, cast
+from typing import IO, Any, ClassVar, Protocol, cast
 
 import psutil
 import yaml
 
 from ottu.config import ProjectConfig
-from ottu.device import Device
 
 from .builtins import BACKEND_BUILTINS
 from .result import BackendCmdOutput, BackendCmdResult
+
+
+class BackendDevice(Protocol):
+    """Device interface a backend needs to render its command placeholders."""
+
+    def backend_variables(self) -> dict[str, str]:
+        """Return device values used to render backend command placeholders."""
 
 
 @dataclass(frozen=True)
@@ -111,7 +117,7 @@ class BackendCmd:
     def run(
         self,
         test_path: str | Path,
-        device: Device,
+        device: BackendDevice,
         *,
         working_dir: str | Path | None = None,
         run_command: Callable[..., CommandRun] = CommandRun.run,
