@@ -3,14 +3,20 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import monotonic
-
-from ottu.device import DeviceConnection
+from typing import Protocol
 
 from ..framing import DeviceOutputFrame
 from ..opts import DeviceOutputOpts
 from ..result import DeviceOutput, DeviceOutputResult
 
 Clock = Callable[[], float]
+
+
+class DeviceOutputConnection(Protocol):
+    """Connection interface the parser reads device output from."""
+
+    def readline(self) -> bytes:
+        """Read one line from the connected device."""
 
 
 @dataclass(frozen=True)
@@ -20,7 +26,7 @@ class DeviceOutputParser:
     opts: DeviceOutputOpts
     clock: Clock = field(default=monotonic, kw_only=True)
 
-    def parse(self, connection: DeviceConnection) -> DeviceOutput:
+    def parse(self, connection: DeviceOutputConnection) -> DeviceOutput:
         """Read output until the frame ends or idle, and return the result.
 
         A delimited frame that never ends is a truncated run and fails.
