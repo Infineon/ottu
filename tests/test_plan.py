@@ -3,7 +3,7 @@
 import pytest
 from ottu.cli.parse import parse_suite_count, parse_suite_device_input
 from ottu.plan import Plan, PlanSuiteInput, PlanTestInput
-from ottu.suite import RoleCount, Suite, SuiteReplicated, SuiteRole
+from ottu.suite.suite import RoleCount, Suite, SuiteReplicated, SuiteRole
 from ottu.test import TestPathContext, TestReport
 
 

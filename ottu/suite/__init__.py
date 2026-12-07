@@ -1,55 +1,7 @@
-"""Suite inputs, the builder that resolves them, and the suites that run."""
+"""Suite inputs, the builder that resolves them, and the suites that run.
 
-from .builder import (
-    InsufficientDevicesError,
-    SuiteBuilder,
-    SuiteDeviceInput,
-    SuiteDeviceResolver,
-    SuiteInput,
-    SuiteInputValidator,
-    SuiteRoleDeviceResolver,
-    SuiteRoleInputValidator,
-)
-from .report import (
-    SuiteReport,
-    SuiteReportNotifier,
-    SuiteReportObserver,
-    SuiteSkipNotifier,
-    SuiteSkipObserver,
-)
-from .suite import (
-    DevicePool,
-    RoleCount,
-    Suite,
-    SuiteCount,
-    SuiteDistributed,
-    SuiteOpts,
-    SuiteReplicated,
-    SuiteRole,
-    SuiteSequential,
-)
-
-__all__ = [
-    "DevicePool",
-    "InsufficientDevicesError",
-    "RoleCount",
-    "Suite",
-    "SuiteBuilder",
-    "SuiteCount",
-    "SuiteDeviceInput",
-    "SuiteDeviceResolver",
-    "SuiteDistributed",
-    "SuiteInput",
-    "SuiteInputValidator",
-    "SuiteOpts",
-    "SuiteReplicated",
-    "SuiteReport",
-    "SuiteReportNotifier",
-    "SuiteReportObserver",
-    "SuiteRole",
-    "SuiteRoleDeviceResolver",
-    "SuiteRoleInputValidator",
-    "SuiteSequential",
-    "SuiteSkipNotifier",
-    "SuiteSkipObserver",
-]
+Import the inputs, resolvers and ``SuiteBuilder`` from ``ottu.suite.builder``,
+the suites from ``ottu.suite.suite`` and the reports from ``ottu.suite.report``.
+The package re-exports nothing, so importing the reports does not load the
+suites and the backend they run.
+"""

@@ -8,7 +8,8 @@ import click
 from pydantic import ValidationError
 
 from ottu.device import DeviceInput
-from ottu.suite import RoleCount, SuiteCount, SuiteDeviceInput, SuiteInput
+from ottu.suite.builder import SuiteDeviceInput, SuiteInput
+from ottu.suite.suite import RoleCount, SuiteCount
 from ottu.test import TestPathInput
 
 

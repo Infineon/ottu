@@ -7,9 +7,9 @@ from pathlib import Path
 
 import psutil
 import pytest
-from ottu.backend import Backend, BackendCmd, BackendCmdOutput, BackendCmdResult
-from ottu.backend.backend import CommandRun
+from ottu.backend.backend import Backend, BackendCmd, CommandRun
 from ottu.backend.builtins import BACKEND_BUILTINS
+from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import Device, DeviceInput
 
 RUN_KWARGS = {"cwd": None, "idle_timeout": None}

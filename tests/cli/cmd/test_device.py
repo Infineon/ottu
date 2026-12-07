@@ -3,7 +3,7 @@
 import pytest
 import yaml
 from click.testing import CliRunner
-from ottu.cli import cli
+from ottu.cli.main import cli
 
 PORTS = [
     type("Port", (), {"device": "/dev/ttyUSB0", "serial_number": "abc123"})(),

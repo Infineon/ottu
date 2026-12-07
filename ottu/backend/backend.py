@@ -15,10 +15,10 @@ from typing import IO, Any, ClassVar, cast
 import psutil
 import yaml
 
-from ottu.backend.builtins import BACKEND_BUILTINS
 from ottu.config import ProjectConfig
 from ottu.device import Device
 
+from .builtins import BACKEND_BUILTINS
 from .result import BackendCmdOutput, BackendCmdResult
 
 

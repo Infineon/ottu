@@ -6,21 +6,11 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from ottu.backend import Backend
+from ottu.backend.backend import Backend
 from ottu.device import (
     Device,
     DeviceInput,
     DeviceQuery,
-)
-from ottu.suite.suite import (
-    DevicePool,
-    Suite,
-    SuiteCount,
-    SuiteDistributed,
-    SuiteOpts,
-    SuiteReplicated,
-    SuiteRole,
-    SuiteSequential,
 )
 from ottu.test import (
     TestPath,
@@ -30,6 +20,17 @@ from ottu.test import (
     TestReportObserver,
 )
 from ottu.test.test import Test, TestOpts
+
+from .suite import (
+    DevicePool,
+    Suite,
+    SuiteCount,
+    SuiteDistributed,
+    SuiteOpts,
+    SuiteReplicated,
+    SuiteRole,
+    SuiteSequential,
+)
 
 
 class SuiteDeviceInput(BaseModel):

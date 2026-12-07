@@ -8,18 +8,20 @@ from ottu.device import (
     DeviceAccessSerial,
     DeviceInput,
 )
-from ottu.suite import (
-    RoleCount,
+from ottu.suite.builder import (
     SuiteBuilder,
     SuiteDeviceInput,
     SuiteDeviceResolver,
-    SuiteDistributed,
     SuiteInput,
     SuiteInputValidator,
+    SuiteRoleDeviceResolver,
+)
+from ottu.suite.suite import (
+    RoleCount,
+    SuiteDistributed,
     SuiteOpts,
     SuiteReplicated,
     SuiteRole,
-    SuiteRoleDeviceResolver,
     SuiteSequential,
 )
 from ottu.test import TestPath, TestPathContext, TestPathInput
