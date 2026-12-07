@@ -329,11 +329,12 @@ class CliOutput:
     @staticmethod
     def _display_status(report: TestReport) -> str:
         """Return the result of a finished test, else its status."""
-        if not report.finished:
+        result = report.result
+        if result is None:
             return report.status
         if report.failed_command is not None:
-            return f"{report.result.value} ({report.failed_command})"
-        return str(report.result.value)
+            return f"{result.value} ({report.failed_command})"
+        return result.value
 
     @staticmethod
     def _test_name(test_path: TestPath) -> str:
