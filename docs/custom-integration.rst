@@ -131,7 +131,10 @@ receive its events with an observer:
 fits; ``suite.run()`` runs it and returns the final reports. Pass
 ``count_input``, ``device_inputs``, ``exclude_test_inputs`` and ``jobs`` to
 select the other modes, like the command-line options do. A ``TestReport`` holds
-the test path, the status, the device, and the output with its result.
+the test path, the status, the device, and a ``TestOutput`` with its result.
+When a backend command stopped the test, ``report.output.failed_command`` names
+it, for example ``flash``; it is ``None`` when the result comes from the output
+of the device.
 
 Observers receive the reports in the parent process, also for tests that run in
 parallel. The ``TestOutputExporter`` and ``CliOutput`` of the command line are

@@ -89,8 +89,10 @@ Configuration errors
 Build or flash fails
 --------------------
 
-When the build or flash command fails, ottu does not stop and does not show the
-output of the command, and the steps after it are not run. Run the same command
+When the build or flash command fails, ottu does not stop. The test is reported
+as ``FAIL`` with the name of the command, for example ``FAIL (flash)``, the
+output of the command is saved in the result file of the test, and the steps
+after it are not run. Run the same command
 by hand to investigate. For ``arduino-cli``, check that the core of the board is
 installed and that ``name`` is a valid fully qualified board name.
 
