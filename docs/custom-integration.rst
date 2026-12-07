@@ -90,8 +90,8 @@ receive its events with an observer:
 
    from pathlib import Path
 
-   from ottu.backend import Backend
-   from ottu.suite import SuiteBuilder, SuiteInput
+   from ottu.backend.backend import Backend
+   from ottu.suite.builder import SuiteBuilder, SuiteInput
    from ottu.test import TestPathContext, TestPathInput, TestReport, TestStatus
 
 

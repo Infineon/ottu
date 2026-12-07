@@ -3,12 +3,12 @@
 from pathlib import Path
 
 import pytest
-from ottu.backend import Backend
+from ottu.backend.backend import Backend
 from ottu.device import (
     Device,
     DeviceAccessSerial,
 )
-from ottu.suite import (
+from ottu.suite.suite import (
     RoleCount,
     Suite,
     SuiteDistributed,

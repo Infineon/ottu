@@ -15,18 +15,16 @@ from pydantic import (
     field_validator,
 )
 
-from ottu.backend import Backend
+from ottu.backend.backend import Backend
 from ottu.device import DeviceInput
-from ottu.suite import (
+from ottu.suite.builder import (
     InsufficientDevicesError,
-    RoleCount,
-    Suite,
     SuiteBuilder,
-    SuiteCount,
     SuiteDeviceInput,
     SuiteInput,
-    SuiteSkipNotifier,
 )
+from ottu.suite.report import SuiteSkipNotifier
+from ottu.suite.suite import RoleCount, Suite, SuiteCount
 from ottu.test import TestPathContext, TestPathInput, TestReportObserver
 
 

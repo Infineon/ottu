@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 import pytest
 from click.testing import CliRunner
-from ottu.cli import cli
+from ottu.cli.main import cli
 from ottu.cli.parse import (
     parse_device_input,
     parse_suite_count,
@@ -20,17 +20,14 @@ from ottu.device_output import (
     DeviceOutputParserFactory,
 )
 from ottu.plan import Plan
-from ottu.suite import (
-    RoleCount,
-    Suite,
+from ottu.suite.builder import (
     SuiteBuilder,
     SuiteDeviceInput,
     SuiteInput,
     SuiteInputValidator,
-    SuiteReplicated,
-    SuiteRole,
     SuiteRoleInputValidator,
 )
+from ottu.suite.suite import RoleCount, Suite, SuiteReplicated, SuiteRole
 from ottu.test import TestPathContext, TestPathInput
 
 

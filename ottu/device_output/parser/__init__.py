@@ -1,14 +1,5 @@
-"""Parsers that interpret device output into a test result."""
+"""Parsers that interpret device output into a test result.
 
-from .base import Clock, DeviceOutputParser
-from .expected import DeviceOutputParserExpected
-from .factory import DeviceOutputParserFactory
-from .unity import DeviceOutputParserUnity
-
-__all__ = [
-    "Clock",
-    "DeviceOutputParser",
-    "DeviceOutputParserExpected",
-    "DeviceOutputParserUnity",
-    "DeviceOutputParserFactory",
-]
+Import the parsers from their modules (``base``, ``expected``, ``unity`` and
+``factory``); ``ottu.device_output`` re-exports the public ones.
+"""

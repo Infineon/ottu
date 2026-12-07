@@ -1,30 +1,4 @@
-"""Main CLI entry point for OTTU."""
+"""Command line interface of OTTU.
 
-import click
-
-from ottu import __version__
-from ottu.cli.cmd.device import device
-from ottu.cli.cmd.run import run
-from ottu.cli.context import CliContext
-
-
-@click.group()
-@click.option(
-    "--working-dir",
-    type=click.Path(path_type=str),
-    help="Override the current working directory.",
-)
-@click.version_option(version=__version__)
-@click.pass_context
-def cli(ctx: click.Context, working_dir: str | None) -> None:
-    """ottu - On-target testing utility for embedded boards."""
-    ctx.obj = CliContext.discover(working_dir=working_dir)
-
-
-cli.add_command(device)
-cli.add_command(run)
-
-
-def main() -> None:
-    """Entry point for the CLI."""
-    cli()
+The ``cli`` group and the ``main`` entry point live in ``ottu.cli.main``.
+"""

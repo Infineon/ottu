@@ -3,7 +3,7 @@
 import click
 import pytest
 from click.testing import CliRunner
-from ottu.cli import cli
+from ottu.cli.main import cli
 
 
 @pytest.fixture
@@ -31,8 +31,8 @@ def test_main(monkeypatch):
         nonlocal called
         called = True
 
-    monkeypatch.setattr("ottu.cli.cli", mock_cli)
-    from ottu.cli import main
+    monkeypatch.setattr("ottu.cli.main.cli", mock_cli)
+    from ottu.cli.main import main
 
     main()
     assert called
