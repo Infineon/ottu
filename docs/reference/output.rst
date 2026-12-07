@@ -4,7 +4,9 @@ Output and results
 Test status and result
 ----------------------
 
-A test goes through these statuses, shown live in the terminal:
+A test goes through these statuses, shown live in the terminal. The backend
+statuses come from the ``status`` of each backend command, so a custom backend
+can report its own:
 
 .. list-table::
    :widths: 20 80
@@ -12,9 +14,10 @@ A test goes through these statuses, shown live in the terminal:
    * - ``connecting``
      - The connection to the device is opened.
    * - ``building``
-     - The backend builds the test.
-   * - ``flashing``
-     - The backend programs the device with the build.
+     - The backend builds the test (default for the build command).
+   * - ``programming``
+     - The backend programs the device with the build (default for the flash
+       command).
    * - ``executing``
      - The test runs and ottu reads its output.
    * - ``done``

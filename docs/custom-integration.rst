@@ -92,7 +92,7 @@ receive its events with an observer:
 
    from ottu.backend.backend import Backend
    from ottu.suite.builder import SuiteBuilder, SuiteInput
-   from ottu.test import TestPathContext, TestPathInput, TestReport, TestStatus
+   from ottu.test import TestPathContext, TestPathInput, TestReport
 
 
    class Collector:
@@ -124,14 +124,15 @@ receive its events with an observer:
    suite.run()
 
    for report in collector.reports:
-       if report.status is TestStatus.DONE:
+       if report.finished:
            print(report.test_path.file_name, report.result)
 
 ``SuiteBuilder.build`` validates the input and returns a suite of the mode that
 fits; ``suite.run()`` runs it and returns the final reports. Pass
 ``count_input``, ``device_inputs``, ``exclude_test_inputs`` and ``jobs`` to
 select the other modes, like the command-line options do. A ``TestReport`` holds
-the test path, the status, the device, and a ``TestOutput`` with its result.
+the test path, the free-text status, the device, and a ``TestOutput`` with its result.
+``report.finished`` is true on the final report, once its output has a result.
 When a backend command stopped the test, ``report.output.failed_command`` names
 it, for example ``flash``; it is ``None`` when the result comes from the output
 of the device.

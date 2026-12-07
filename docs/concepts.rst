@@ -107,8 +107,9 @@ configuration and the command line:
   directory that also holds support files, such as expected-output files,
   needs an exclude pattern for them.
 
-While a test executes it goes through the statuses ``connecting``, ``building``,
-``flashing``, ``executing`` and ``done``, shown live in the terminal. They are
+While a test executes it goes through the statuses ``connecting``, the status of
+each backend command (by default ``building`` and ``programming``),
+``executing`` and ``done``, shown live in the terminal. They are
 described in :doc:`/reference/output`.
 
 .. _concepts-device:
