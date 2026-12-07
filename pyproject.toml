@@ -47,6 +47,7 @@ dev = [
     "ruff>=0.16.3",
     "mypy>=2.3.1",
     "codespell>=2.4.3",
+    "import-linter>=2.0",
 ]
 
 docs = [
@@ -92,6 +93,62 @@ python_version = "3.10"
 strict = true
 ignore_missing_imports = true
 files = ["ottu"]
+
+[tool.importlinter]
+root_package = "ottu"
+include_external_packages = false
+
+# Leaf packages know nothing about the rest of ottu; only ottu.config may be shared.
+[[tool.importlinter.contracts]]
+name = "device does not import other ottu packages"
+type = "forbidden"
+source_modules = ["ottu.device"]
+forbidden_modules = [
+    "ottu.backend",
+    "ottu.device_output",
+    "ottu.test",
+    "ottu.suite",
+    "ottu.plan",
+    "ottu.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "device_output does not import other ottu packages"
+type = "forbidden"
+source_modules = ["ottu.device_output"]
+forbidden_modules = [
+    "ottu.backend",
+    "ottu.device",
+    "ottu.test",
+    "ottu.suite",
+    "ottu.plan",
+    "ottu.cli",
+]
+
+[[tool.importlinter.contracts]]
+name = "backend does not import other ottu packages"
+type = "forbidden"
+source_modules = ["ottu.backend"]
+forbidden_modules = [
+    "ottu.device",
+    "ottu.device_output",
+    "ottu.test",
+    "ottu.suite",
+    "ottu.plan",
+    "ottu.cli",
+]
+
+# Core layers: each layer may only import from the ones below it.
+[[tool.importlinter.contracts]]
+name = "core layers: cli > plan > suite > test"
+type = "layers"
+layers = ["ottu.cli", "ottu.plan", "ottu.suite", "ottu.test"]
+
+[[tool.importlinter.contracts]]
+name = "core does not import cli"
+type = "forbidden"
+source_modules = ["ottu.test", "ottu.suite", "ottu.plan", "ottu.config"]
+forbidden_modules = ["ottu.cli"]
 
 [tool.hatch.version]
 source = "vcs"
