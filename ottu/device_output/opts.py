@@ -1,12 +1,12 @@
 """Options for capturing and interpreting the output of a test."""
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 
 from .framing import DeviceOutputFrameOpts
 
 
-class DeviceOutputParserType(str, Enum):
+class DeviceOutputParserType(StrEnum):
     AUTO = "auto"
     UNITY = "unity"
     EXP_MATCH = "exp-match"
