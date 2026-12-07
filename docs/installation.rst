@@ -5,7 +5,7 @@ Requirements
 ------------
 
 - **Operating system**: ottu is primarily tested on Unix-like systems such as Linux and macOS. Some features might not be supported on Windows.
-- **Python** 3.10 or newer (`download <https://www.python.org/downloads/>`_).
+- **Python** 3.11 or newer (`download <https://www.python.org/downloads/>`_).
 - A **serial interface** on the target devices, typically serial-over-USB.
 
 Backend
