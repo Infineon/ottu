@@ -6,7 +6,6 @@ from multiprocessing import Process
 from pydantic import BaseModel, ConfigDict, Field
 
 from ottu.device import Device
-from ottu.suite.report import SuiteReport, SuiteReportNotifier
 from ottu.test import (
     QueueTestReportObserver,
     QueueTestReportRelay,
@@ -14,6 +13,8 @@ from ottu.test import (
     TestReportObserver,
 )
 from ottu.test.test import Test
+
+from .report import SuiteReport, SuiteReportNotifier
 
 DevicePool = dict[str | None, tuple[Device, ...]]
 

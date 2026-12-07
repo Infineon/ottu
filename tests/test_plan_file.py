@@ -3,7 +3,7 @@
 import pytest
 from ottu.device import DeviceInput
 from ottu.plan import PlanFile, PlanTestInput
-from ottu.suite import SuiteDeviceInput
+from ottu.suite.builder import SuiteDeviceInput
 from pydantic import ValidationError
 
 

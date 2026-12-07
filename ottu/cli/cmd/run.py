@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from ottu.backend import Backend
+from ottu.backend.backend import Backend
 from ottu.cli.context import CliContext
 from ottu.cli.output import CliOutput
 from ottu.cli.parse import (
@@ -13,7 +13,7 @@ from ottu.cli.parse import (
     parse_suite_input,
 )
 from ottu.plan import Plan
-from ottu.suite import SuiteBuilder
+from ottu.suite.builder import SuiteBuilder
 from ottu.test import TestOutputExporter, TestPathContext
 
 

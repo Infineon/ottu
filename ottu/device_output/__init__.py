@@ -2,12 +2,10 @@
 
 from .framing import DeviceOutputFrame, DeviceOutputFrameOpts
 from .opts import DeviceOutputOpts, DeviceOutputParserType
-from .parser import (
-    DeviceOutputParser,
-    DeviceOutputParserExpected,
-    DeviceOutputParserFactory,
-    DeviceOutputParserUnity,
-)
+from .parser.base import DeviceOutputParser
+from .parser.expected import DeviceOutputParserExpected
+from .parser.factory import DeviceOutputParserFactory
+from .parser.unity import DeviceOutputParserUnity
 from .result import DeviceOutput, DeviceOutputResult
 
 __all__ = [
