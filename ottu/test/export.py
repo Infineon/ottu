@@ -4,7 +4,7 @@ from pathlib import Path
 
 from ottu.config import ProjectConfig
 
-from .report import TestReport, TestStatus
+from .report import TestReport
 
 
 class TestOutputExporter:
@@ -30,7 +30,7 @@ class TestOutputExporter:
 
     def report_changed(self, report: TestReport) -> None:
         """Persist the captured output when a test finishes."""
-        if report.status is not TestStatus.DONE or report.output is None:
+        if report.output is None:
             return
 
         absolute_path = report.test_path.absolute_path

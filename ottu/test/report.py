@@ -15,17 +15,6 @@ from ottu.device_output import DeviceOutput, DeviceOutputResult
 from .path import TestPath
 
 
-class TestStatus(str, Enum):
-    """Lifecycle statuses emitted while one test executes."""
-
-    CONNECTING = "connecting"
-    BUILDING = "building"
-    FLASHING = "flashing"
-    BACKEND = "backend"
-    EXECUTING = "executing"
-    DONE = "done"
-
-
 class TestResult(str, Enum):
     """Verdict of a finished test."""
 
@@ -70,13 +59,6 @@ class TestOutput:
         return self.source.lines
 
     @property
-    def stage(self) -> TestStatus:
-        """The lifecycle stage that produced the output."""
-        if isinstance(self.source, DeviceOutput):
-            return TestStatus.EXECUTING
-        return TestStatus.BACKEND
-
-    @property
     def failed_command(self) -> str | None:
         """Name of the backend command that stopped the test, if one did."""
         if isinstance(self.source, DeviceOutput):
@@ -88,20 +70,31 @@ class TestOutput:
 class TestReport:
     """Lifecycle report of one resolved test path.
 
-    The verdict comes from the output, so it is ``None`` until the test has
-    produced an interpreted output.
+    The status is free text: ``connecting``, ``executing``, ``done`` or the
+    status of the backend command that is running. The output is only set on
+    the final report, and the verdict comes from it, so a test is finished
+    once its output has a verdict.
     """
 
     test_path: TestPath
-    status: TestStatus
+    status: str
     device: Device | None = None
     output: TestOutput | None = None
-    message: str | None = None
+
+    @property
+    def finished(self) -> bool:
+        """Whether the test has finished, that is, its output has a verdict."""
+        return self.result is not None
 
     @property
     def result(self) -> TestResult | None:
         """The verdict of the test, if its output has been interpreted."""
         return self.output.result if self.output is not None else None
+
+    @property
+    def failed_command(self) -> str | None:
+        """Name of the backend command that stopped the test, if one did."""
+        return self.output.failed_command if self.output is not None else None
 
     @property
     def passed(self) -> bool:
@@ -110,9 +103,11 @@ class TestReport:
 
 
 class _TestReportQueue(Protocol):
-    def put(self, report: TestReport) -> None: ...
+    def put(self, report: TestReport) -> None:
+        """Add one report to the queue."""
 
-    def get_nowait(self) -> TestReport: ...
+    def get_nowait(self) -> TestReport:
+        """Take one report from the queue, or raise ``queue.Empty``."""
 
 
 class TestReportObserver(Protocol):
