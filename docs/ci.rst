@@ -46,6 +46,17 @@ Lint and Type Check
 - Tooling: `Ruff linter <https://docs.astral.sh/ruff/linter/>`_ and `mypy <https://mypy.readthedocs.io/>`_.
 - Conventions enforced: See :doc:`conventions` for linting and typing rules.
 
+Import Contracts
+----------------
+
+- Workflow file: :gh_main:`.github/workflows/import-linter.yml`.
+- Checks: the layering of the ``ottu`` packages. ``device``, ``device_output`` and
+  ``backend`` import no other ottu package, the core layers (``cli`` > ``plan`` >
+  ``suite`` > ``test``) only import downwards, and the core never imports ``cli``.
+- Tooling: `Import Linter <https://import-linter.readthedocs.io/>`_, with the
+  contracts in the ``[tool.importlinter]`` section of ``pyproject.toml``. Run it
+  locally with ``uv run lint-imports``.
+
 Spelling Check
 --------------
 
