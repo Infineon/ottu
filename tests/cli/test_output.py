@@ -8,7 +8,7 @@ from ottu.cli.output import CliOutput
 from ottu.device import Device, DeviceInput
 from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.suite.report import SuiteReport
-from ottu.test import TestOutput, TestPath, TestReport, TestResult, TestStatus
+from ottu.test import TestOutput, TestPath, TestReport, TestResult
 from ottu.test.test import Test
 from rich.console import Console
 from rich.text import Text
@@ -23,7 +23,7 @@ def make_report(name, result, device=None):
     test = make_test(name, device)
     return TestReport(
         test.test_path,
-        TestStatus.DONE,
+        "done",
         device=test.device,
         output=TestOutput(DeviceOutput(()), result),
     )
@@ -51,7 +51,7 @@ def test_test_report_prints_the_backend_command_that_failed(capsys):
     backend_output = BackendCmdOutput("flash", ("error",), BackendCmdResult.FAILURE, 1)
     report = TestReport(
         test.test_path,
-        TestStatus.DONE,
+        "done",
         output=TestOutput.from_backend(backend_output),
     )
 
@@ -59,6 +59,15 @@ def test_test_report_prints_the_backend_command_that_failed(capsys):
 
     assert "FAIL (flash)" in capsys.readouterr().out
     assert CliOutput._status_color("FAIL (flash)") == "red"
+
+
+def test_test_report_prints_the_custom_status_of_a_running_backend_command(capsys):
+    test = make_test("check.py")
+
+    CliOutput.report(TestReport(test.test_path, "Compiling test"))
+
+    assert "Compiling test" in capsys.readouterr().out
+    assert CliOutput._status_color("Compiling test") == "blue"
 
 
 def test_suite_skipped_prints_the_suite_name_and_status():
@@ -245,7 +254,7 @@ def test_progress_keeps_spinner_across_execution_stages(monkeypatch):
 
     assert spinner is not None
     assert spinner.name == "dots6"
-    assert progress._reports[0].status is TestStatus.DONE
+    assert progress._reports[0].status == "done"
     assert progress._reports[0].result is TestResult.PASS
     assert len(events[2][1].rows) == 1
     assert [event[0] for event in events] == [
@@ -402,7 +411,7 @@ def test_report_devices_indexes_test_and_omits_device_from_result():
     cli_output.report_changed(
         TestReport(
             test_path,
-            TestStatus.DONE,
+            "done",
             device=device,
             output=TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS)),
         )

@@ -12,7 +12,6 @@ from ottu.test import (
     TestReport,
     TestReportNotifier,
     TestResult,
-    TestStatus,
 )
 
 
@@ -25,30 +24,53 @@ def make_report(status, result=None):
 
 
 def test_report_passes_only_with_passing_result():
-    assert make_report(TestStatus.DONE, TestResult.PASS).passed
-    assert not make_report(TestStatus.DONE, TestResult.FAIL).passed
-    assert not make_report(TestStatus.DONE, TestResult.UNVERIFIED).passed
+    assert make_report("done", TestResult.PASS).passed
+    assert not make_report("done", TestResult.FAIL).passed
+    assert not make_report("done", TestResult.UNVERIFIED).passed
 
 
 def test_report_without_result_has_not_passed():
-    assert not make_report(TestStatus.EXECUTING).passed
+    assert not make_report("executing").passed
 
 
 def test_report_result_comes_from_its_output():
-    assert make_report(TestStatus.DONE, TestResult.FAIL).result is TestResult.FAIL
-    assert make_report(TestStatus.DONE, TestResult.UNVERIFIED).result is (
-        TestResult.UNVERIFIED
-    )
+    assert make_report("done", TestResult.FAIL).result is TestResult.FAIL
+    assert make_report("done", TestResult.UNVERIFIED).result is TestResult.UNVERIFIED
 
 
 def test_report_has_no_result_before_it_has_output():
-    assert make_report(TestStatus.EXECUTING).result is None
+    assert make_report("executing").result is None
+
+
+def test_report_is_finished_once_its_output_has_a_verdict():
+    assert not make_report("executing").finished
+    assert not make_report("building").finished
+    assert make_report("done", TestResult.PASS).finished
+    unjudged = TestReport(
+        TestPath("check.py", "check.py", None, "check.py"),
+        "done",
+        output=TestOutput.from_device(DeviceOutput(("partial",))),
+    )
+    assert not unjudged.finished
+
+
+def test_report_names_the_failed_command_of_its_output():
+    backend = BackendCmdOutput("flash", (), BackendCmdResult.FAILURE, 1)
+    report = TestReport(
+        TestPath("check.py", "check.py", None, "check.py"),
+        "done",
+        output=TestOutput.from_backend(backend),
+    )
+
+    assert report.failed_command == "flash"
+    assert make_report("executing").failed_command is None
+    assert make_report("done", TestResult.PASS).failed_command is None
 
 
 def test_report_has_no_result_while_its_output_is_not_judged():
     report = TestReport(
         TestPath("check.py", "check.py", None, "check.py"),
-        TestStatus.EXECUTING,
+        "executing",
         output=TestOutput.from_device(DeviceOutput(("partial",))),
     )
 
@@ -61,7 +83,6 @@ def test_device_output_keeps_its_verdict_and_has_no_failed_command():
 
     assert output.result is TestResult.FAIL
     assert output.lines == ("FAIL",)
-    assert output.stage is TestStatus.EXECUTING
     assert output.failed_command is None
 
 
@@ -72,7 +93,6 @@ def test_backend_output_fails_the_test_and_names_the_command():
 
     assert output.result is TestResult.FAIL
     assert output.lines == ("no device",)
-    assert output.stage is TestStatus.BACKEND
     assert output.failed_command == "flash"
 
 
@@ -86,8 +106,8 @@ class RecordingObserver:
 
 def test_notifier_hands_each_report_to_every_observer_in_order():
     first, second = RecordingObserver(), RecordingObserver()
-    building = make_report(TestStatus.BACKEND)
-    flashing = make_report(TestStatus.BACKEND)
+    building = make_report("building")
+    flashing = make_report("programming")
 
     notifier = TestReportNotifier((first, second))
     notifier.notify(building)
@@ -98,7 +118,7 @@ def test_notifier_hands_each_report_to_every_observer_in_order():
 
 
 def test_notifier_without_observers_does_nothing():
-    TestReportNotifier().notify(make_report(TestStatus.DONE))
+    TestReportNotifier().notify(make_report("done"))
 
 
 def test_queue_observer_publishes_the_report_unchanged():
@@ -109,7 +129,7 @@ def test_queue_observer_publishes_the_report_unchanged():
         def put(self, report):
             queued.append(report)
 
-    report = make_report(TestStatus.BACKEND)
+    report = make_report("building")
 
     QueueTestReportObserver(FakeQueue()).report_changed(report)
 
@@ -148,7 +168,7 @@ def test_queue_relay_forwards_queued_reports_to_observers():
             self.report = None
             return report
 
-    report = make_report(TestStatus.BACKEND)
+    report = make_report("building")
     recording_observer = RecordingObserver()
     relay = QueueTestReportRelay(
         (recording_observer,),

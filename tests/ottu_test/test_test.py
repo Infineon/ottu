@@ -14,7 +14,7 @@ from ottu.device_output import (
     DeviceOutputParserType,
     DeviceOutputResult,
 )
-from ottu.test import TestOutput, TestPath, TestResult, TestStatus
+from ottu.test import TestOutput, TestPath, TestResult
 from ottu.test.test import Test, TestOpts
 
 
@@ -135,7 +135,7 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
         backend=backend,
     ).run()
 
-    assert report.status is TestStatus.DONE
+    assert report.status == "done"
     assert report.result is TestResult.FAIL
     assert not report.passed
     assert report.output == TestOutput.from_device(
@@ -163,9 +163,9 @@ def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
     Test(test_path, device=Device(), backend=backend, observers=(Observer(),)).run()
 
     assert [(event.test_path.file_name, event.status) for event in events] == [
-        ("check.py", TestStatus.CONNECTING),
-        ("check.py", TestStatus.BACKEND),
-        ("check.py", TestStatus.DONE),
+        ("check.py", "connecting"),
+        ("check.py", "program"),
+        ("check.py", "done"),
     ]
     assert [event.result for event in events] == [
         None,
@@ -210,13 +210,16 @@ def test_test_run_reports_command_status_and_stops_after_failure(
     ).run()
 
     assert commands == ["compile"]
-    assert [event.message for event in events if event.message] == ["Compiling test"]
+    assert [event.status for event in events] == [
+        "connecting",
+        "Compiling test",
+        "done",
+    ]
     assert report.result is TestResult.FAIL
     assert report.output == TestOutput.from_backend(
         BackendCmdOutput("compile", ("compiler error",), result, 1)
     )
     assert report.output.failed_command == "compile"
-    assert report.output.stage is TestStatus.BACKEND
 
 
 def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
@@ -262,12 +265,7 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
         DeviceOutput(("PASS",), DeviceOutputResult.PASS)
     )
     assert report.result is TestResult.PASS
-    assert statuses == [
-        TestStatus.CONNECTING,
-        TestStatus.BACKEND,
-        TestStatus.EXECUTING,
-        TestStatus.DONE,
-    ]
+    assert statuses == ["connecting", "program", "executing", "done"]
 
 
 def test_test_run_uses_expected_output_file(monkeypatch, tmp_path):
@@ -350,7 +348,7 @@ def test_test_run_detects_unity_output_without_expected_file(
         backend=backend,
     ).run()
 
-    assert report.status is TestStatus.DONE
+    assert report.status == "done"
     assert report.result is result
 
 
