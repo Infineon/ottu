@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import pytest
-from ottu.backend import Backend, BackendCmd, BackendCmdOutput, BackendCmdResult
+from ottu.backend.backend import Backend, BackendCmd
+from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import Device, DeviceAccessSerial, DeviceInput
 from ottu.device_output import (
     DeviceOutput,
@@ -13,7 +14,7 @@ from ottu.device_output import (
     DeviceOutputParserType,
     DeviceOutputResult,
 )
-from ottu.test import TestPath, TestStatus
+from ottu.test import TestOutput, TestPath, TestResult, TestStatus
 from ottu.test.test import Test, TestOpts
 
 
@@ -135,9 +136,12 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
     ).run()
 
     assert report.status is TestStatus.DONE
-    assert report.result is DeviceOutputResult.FAIL
+    assert report.result is TestResult.FAIL
     assert not report.passed
-    assert report.output == DeviceOutput(("FAIL",), DeviceOutputResult.FAIL)
+    assert report.output == TestOutput.from_device(
+        DeviceOutput(("FAIL",), DeviceOutputResult.FAIL)
+    )
+    assert report.output.failed_command is None
 
 
 def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
@@ -166,7 +170,7 @@ def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
     assert [event.result for event in events] == [
         None,
         None,
-        DeviceOutputResult.PASS,
+        TestResult.PASS,
     ]
 
 
@@ -207,8 +211,12 @@ def test_test_run_reports_command_status_and_stops_after_failure(
 
     assert commands == ["compile"]
     assert [event.message for event in events if event.message] == ["Compiling test"]
-    assert report.result is DeviceOutputResult.FAIL
-    assert report.output == DeviceOutput(("compiler error",), DeviceOutputResult.FAIL)
+    assert report.result is TestResult.FAIL
+    assert report.output == TestOutput.from_backend(
+        BackendCmdOutput("compile", ("compiler error",), result, 1)
+    )
+    assert report.output.failed_command == "compile"
+    assert report.output.stage is TestStatus.BACKEND
 
 
 def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
@@ -250,8 +258,10 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
 
     assert len(events) == 1
     assert events[0] is not None
-    assert report.output == DeviceOutput(("PASS",), DeviceOutputResult.PASS)
-    assert report.result is DeviceOutputResult.PASS
+    assert report.output == TestOutput.from_device(
+        DeviceOutput(("PASS",), DeviceOutputResult.PASS)
+    )
+    assert report.result is TestResult.PASS
     assert statuses == [
         TestStatus.CONNECTING,
         TestStatus.BACKEND,
@@ -293,16 +303,18 @@ def test_test_run_uses_expected_output_file(monkeypatch, tmp_path):
         backend=backend,
     ).run()
 
-    assert report.output == DeviceOutput(("ready\n", "PASS\n"), DeviceOutputResult.PASS)
+    assert report.output == TestOutput.from_device(
+        DeviceOutput(("ready\n", "PASS\n"), DeviceOutputResult.PASS)
+    )
 
 
 @pytest.mark.parametrize(
     ("lines", "result"),
     [
-        ([b"6 Tests 0 Failures 0 Ignored\n", b"OK\n"], DeviceOutputResult.PASS),
-        ([b"6 Tests 1 Failures 0 Ignored\n", b"FAIL\n"], DeviceOutputResult.FAIL),
-        ([b"ready\n"], DeviceOutputResult.UNVERIFIED),
-        ([], DeviceOutputResult.UNVERIFIED),
+        ([b"6 Tests 0 Failures 0 Ignored\n", b"OK\n"], TestResult.PASS),
+        ([b"6 Tests 1 Failures 0 Ignored\n", b"FAIL\n"], TestResult.FAIL),
+        ([b"ready\n"], TestResult.UNVERIFIED),
+        ([], TestResult.UNVERIFIED),
     ],
 )
 def test_test_run_detects_unity_output_without_expected_file(
@@ -354,8 +366,10 @@ def test_test_run_without_connection_passes(monkeypatch, tmp_path):
 
     report = Test(test_path, device=Device(), backend=backend).run()
 
-    assert report.output == DeviceOutput((), DeviceOutputResult.PASS)
-    assert report.result is DeviceOutputResult.PASS
+    assert report.output == TestOutput.from_device(
+        DeviceOutput((), DeviceOutputResult.PASS)
+    )
+    assert report.result is TestResult.PASS
 
 
 def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path):
