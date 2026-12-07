@@ -50,7 +50,10 @@ packages re-export nothing from their ``__init__``: import ``Backend`` from
 ``SuiteBuilder`` from ``ottu.suite.builder``. This lets the test reports use the
 backend results without loading the backend runner, and keeps the imports free
 of cycles. ``ottu.test`` also leaves ``Test`` out of its ``__init__``. Nothing
-in the core depends on ``cli``.
+in the core depends on ``cli``. ``backend``, ``device`` and ``device_output`` are
+independent of each other and of everything above them, and may only share
+``config``; the ``import-linter`` contracts in ``pyproject.toml`` enforce this
+in CI.
 
 Life of an ``ottu run``
 -----------------------
@@ -151,7 +154,8 @@ toolchain, you describe its commands (see :doc:`/user-guide/backends`).
 Interpreting output
 ~~~~~~~~~~~~~~~~~~~
 
-``DeviceOutputParser`` reads lines from a ``DeviceConnection`` until the frame
+``DeviceOutputParser`` reads lines from a ``DeviceOutputConnection`` (satisfied
+by a ``DeviceConnection``, without importing it) until the frame
 ends or the device goes idle. ``DeviceOutputFrame`` is a small state machine
 that recognizes the begin and end markers. Subclasses decide the result from
 the captured lines: ``DeviceOutputParserExpected`` compares them with the
