@@ -185,6 +185,33 @@ def test_device_query_reports_invalid_list(tmp_path):
     assert "Input should be 1" in result.output
 
 
+def test_device_query_names_the_malformed_uid_of_a_list_entry(tmp_path):
+    path = tmp_path / "devs.yml"
+    path.write_text(
+        "version: 1\ndevices:\n  - name: uno\n    uid: not-hex\n", encoding="utf-8"
+    )
+
+    result = invoke("uid", "--dev-list", str(path))
+
+    assert result.exit_code == 2
+    assert f"Error: {path}: Invalid device list: devices.0.uid: " in result.output
+    assert "Invalid device UID 'not-hex'" in result.output
+
+
+def test_device_query_rejects_two_entries_with_the_same_uid(tmp_path):
+    path = tmp_path / "devs.yml"
+    path.write_text(
+        "version: 1\ndevices:\n"
+        "  - {name: uno, uid: abc123}\n  - {name: nano, uid: abc123}\n",
+        encoding="utf-8",
+    )
+
+    result = invoke("uid", "--dev-list", str(path))
+
+    assert result.exit_code == 2
+    assert "The uid 'abc123' is used by both 'uno' and 'nano'" in result.output
+
+
 def test_device_query_reports_malformed_yaml(tmp_path):
     path = tmp_path / "devs.yml"
     path.write_text("version: [1\n", encoding="utf-8")
