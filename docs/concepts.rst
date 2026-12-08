@@ -198,7 +198,9 @@ Test output and result
 While a test executes, ottu reads the lines the device prints on its serial port
 and turns them into a **result**: ``PASS`` when the output shows that the test
 succeeded, ``FAIL`` when it shows a failure or the test did not finish properly,
-and ``UNVERIFIED`` when there is nothing to judge the output against.
+and ``UNVERIFIED`` when there is nothing to judge the output against. When ottu
+cannot run or observe the test at all, because a backend command failed or the
+device cannot be opened, the result is ``ERROR``.
 
 The result is derived from the output in one of two ways: it is compared with
 an **expected output** file, or a **Unity** summary line is read. The rules are

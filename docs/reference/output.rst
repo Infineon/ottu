@@ -39,10 +39,26 @@ Once ``done``, the status is replaced in the report by the result:
        output was framed and truncated (see below).
    * - ``UNVERIFIED``
      - There is no expected-output file and no Unity summary.
+   * - ``ERROR``
+     - ottu could not run or observe the test: a backend command failed or timed
+       out, or the device could not be opened or was lost while it was read.
 
 A suite skipped by a test plan is reported with ``SKIP``. The summary of a suite
-counts the ``passed``, ``failed``, ``unverified`` and ``incomplete`` tests; a test
-that did not reach a result is incomplete.
+is a line that starts with ``> summary :`` and a verdict: ``all 3 tests passed``,
+``only 2 out of 3 tests passed``, ``all 3 tests failed``, ``all 3 tests errored``
+or, when no test passed and the results are mixed, ``none of the 3 tests
+passed``. In a terminal, the counts of passed tests are green and the counts of
+failed or errored tests are red.
+
+At the end of a plan (``--plan``), ottu prints a final report, framed by double
+lines (``═``) and headed ``> plan summary :``, with the same kind
+of verdict on the suites, for example ``> plan summary : only 2 out of 4 suites
+passed``. Unless every suite passed, the suite names follow in lines grouped as
+``passed``, ``skipped``, ``unverified``, ``incomplete``, ``failed`` and
+``errored``. A suite is ``failed`` if one of its tests failed, ``errored`` if one
+errored, ``incomplete`` if one did not reach a result, and ``unverified`` if one
+is unverified or it has no tests. Passed is green, skipped and unverified are
+yellow, incomplete is grey, and failed and errored are red.
 
 How the result is derived
 -------------------------
@@ -108,16 +124,18 @@ For each suite, ottu prints:
 - one line per test, showing the path of the test relative to the working
   directory (without a leading ``test`` or ``tests`` directory) and its status
   or result;
-- a summary line;
-- when a test failed, a ``> failure details:`` section, described below.
+- a summary line with the verdict on the tests;
+- when a test failed or errored, a ``> failure details:`` section, described below.
+
+After the last suite of a plan, ottu prints the final report described above.
 
 Each test line starts with the number of its device, such as ``[2]``.
 
 Failure details
 ~~~~~~~~~~~~~~~
 
-After the summary, ottu prints for each failed test its line (the path of the
-test and the result, for example ``FAIL (build)``) followed by the output that
+After the summary, ottu prints for each failed or errored test its line (the path of the
+test and the result, for example ``ERROR (build)``) followed by the output that
 decided the result, in a block quoted with a ``│`` margin and labelled with its
 source:
 
@@ -125,7 +143,7 @@ source:
 
    > failure details:
    - - - - - - - - - - - - - - - - - - - - - -
-   server/server.ino  FAIL (build)
+   server/server.ino  ERROR (build)
      ┌ build output
      │ server.ino:6:5: error: 'asdf' was not declared in this scope
      │       6 |     asdf
@@ -135,7 +153,9 @@ source:
      └
 
 - The label is the name of the backend command that failed (``build output``,
-  ``program output``), or ``device output`` when the test ran on the device. A
+  ``program output``), ``device output`` when the test ran on the device, or
+  ``error`` when ottu could not open or read the device, in which case the
+  block holds the message. A
   backend command that was killed after ``idle_timeout`` is labelled
   ``(timed out)``, for example ``program output (timed out)``.
 - The output of a failed backend command is shortened to the lines that mention

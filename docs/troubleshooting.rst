@@ -3,8 +3,10 @@ Troubleshooting
 
 .. note::
 
-   ottu is in an early stage, and many errors are currently shown as a Python
-   traceback. The message is on the last line.
+   ottu is in an early stage. Invalid inputs and configuration are reported as
+   one ``Error: ...`` line and exit with code 2. Other errors, such as a device
+   that fails while a test runs, are still shown as a Python traceback; the
+   message is on the last line.
 
 How to read a failed run
 ------------------------
@@ -14,6 +16,10 @@ Two different things can go wrong:
 - A **test fails**: the run completes and the test is reported as ``FAIL``.
   Look at the saved output of the test (see :doc:`/reference/output`) and compare
   it with what you expect.
+- A **test errors**: ottu could not run or observe the test, for example because
+  the build or flash command failed or the device could not be opened. The test
+  is reported as ``ERROR`` with the cause, and the run goes on with the next
+  test.
 - The **run itself fails**: ottu stops with an error before or while running.
   This also stops the remaining suites of a plan. The sections below list the
   common messages.
@@ -90,15 +96,21 @@ Build or flash fails
 --------------------
 
 When the build or flash command fails, ottu does not stop. The test is reported
-as ``FAIL`` with the name of the command, for example ``FAIL (flash)``, the
+as ``ERROR`` with the name of the command, for example ``ERROR (flash)``, the
 output of the command is saved in the result file of the test, and the steps
 after it are not run. Run the same command
 by hand to investigate. For ``arduino-cli``, check that the core of the board is
 installed and that ``name`` is a valid fully qualified board name.
 
 A command that prints nothing for ``idle_timeout`` seconds is killed and counts
-as failed. If a step is slow without printing, give it a longer ``idle_timeout``
+as failed, so the test is an ``ERROR``. If a step is slow without printing, give it a longer ``idle_timeout``
 in the backend file (see :doc:`/user-guide/backends`).
+
+The device cannot be opened, or is lost while the test runs
+   The test is reported as ``ERROR``, with a message such as ``Could not open the
+   device: ...`` or ``Lost the connection to the device: ...``, and the other
+   tests still run. Check the cable and that no other program, such as a serial
+   monitor, holds the port.
 
 A ``KeyError`` naming a placeholder, such as ``'name'``
    A backend command uses a placeholder that has no value, for example
