@@ -100,7 +100,6 @@ def run(
                 jobs,
                 backend=backend,
                 observers=observers,
-                name="Test run",
             )
         ]
     else:
