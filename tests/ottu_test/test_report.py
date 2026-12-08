@@ -86,14 +86,22 @@ def test_device_output_keeps_its_verdict_and_has_no_failed_command():
     assert output.failed_command is None
 
 
-def test_backend_output_fails_the_test_and_names_the_command():
+def test_backend_output_errors_the_test_and_names_the_command():
     output = TestOutput.from_backend(
         BackendCmdOutput("flash", ("no device",), BackendCmdResult.TIMEOUT, 1)
     )
 
-    assert output.result is TestResult.FAIL
+    assert output.result is TestResult.ERROR
     assert output.lines == ("no device",)
     assert output.failed_command == "flash"
+
+
+def test_error_output_carries_its_message_and_no_failed_command():
+    output = TestOutput.from_error("Could not open the device: busy")
+
+    assert output.result is TestResult.ERROR
+    assert output.lines == ("Could not open the device: busy",)
+    assert output.failed_command is None
 
 
 class RecordingObserver:

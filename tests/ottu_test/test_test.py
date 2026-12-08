@@ -213,11 +213,72 @@ def test_test_run_reports_command_status_and_stops_after_failure(
         "Compiling test",
         "done",
     ]
-    assert output.result is TestResult.FAIL
+    assert output.result is TestResult.ERROR
     assert output == TestOutput.from_backend(
         BackendCmdOutput("compile", ("compiler error",), result, 1)
     )
     assert output.failed_command == "compile"
+
+
+def test_test_run_reports_an_error_when_the_device_cannot_be_opened(
+    monkeypatch, tmp_path
+):
+    """A busy or missing port is an error result, not an exception."""
+    test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
+    events = []
+
+    class Observer:
+        def report_changed(self, report):
+            events.append(report)
+
+    def refuse(self, config):
+        raise OSError("port busy")
+
+    monkeypatch.setattr(DeviceAccessSerial, "connect", refuse)
+
+    output = Test(
+        test_path,
+        device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
+        backend=backend,
+        observers=(Observer(),),
+    ).run()
+
+    assert output == TestOutput.from_error("Could not open the device: port busy")
+    assert [event.status for event in events] == ["connecting", "done"]
+    assert events[-1].result is TestResult.ERROR
+
+
+def test_test_run_reports_an_error_when_the_device_connection_is_lost(
+    monkeypatch, tmp_path
+):
+    """A device that vanishes while its output is read is an error result."""
+    test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
+    closed = []
+
+    class Connection:
+        def readline(self):
+            raise OSError("device disconnected")
+
+        def close(self):
+            closed.append(True)
+
+    monkeypatch.setattr(
+        DeviceAccessSerial, "connect", lambda self, config: Connection()
+    )
+    monkeypatch.setattr(BackendCmd, "run", successful_backend_command)
+
+    output = Test(
+        test_path,
+        device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
+        backend=backend,
+    ).run()
+
+    assert output == TestOutput.from_error(
+        "Lost the connection to the device: device disconnected"
+    )
+    assert closed == [True]
 
 
 def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):

@@ -16,11 +16,17 @@ from .path import TestPath
 
 
 class TestResult(StrEnum):
-    """Verdict of a finished test."""
+    """Verdict of a finished test.
+
+    ``FAIL`` and ``UNVERIFIED`` judge the output of the test on the device.
+    ``ERROR`` means the test could not be run or observed, for example because
+    a backend command failed or the device could not be reached.
+    """
 
     PASS = "PASS"
     FAIL = "FAIL"
     UNVERIFIED = "UNVERIFIED"
+    ERROR = "ERROR"
 
 
 _DEVICE_RESULTS = {
@@ -31,15 +37,28 @@ _DEVICE_RESULTS = {
 
 
 @dataclass(frozen=True)
+class TestErrorOutput:
+    """Why a test could not be run or observed."""
+
+    message: str
+
+    @property
+    def lines(self) -> tuple[str, ...]:
+        """The message, as the only line of output."""
+        return (self.message,)
+
+
+@dataclass(frozen=True)
 class TestOutput:
     """The output that decided a test, and the verdict taken from it.
 
     The source is a backend command output when a backend command stopped the
-    test, and a device output when the test ran on the device. The result is
-    ``None`` while the source carries no verdict yet.
+    test, a device output when the test ran on the device, and an error when
+    the test could not be run or observed. The result is ``None`` while the
+    source carries no verdict yet.
     """
 
-    source: BackendCmdOutput | DeviceOutput
+    source: BackendCmdOutput | DeviceOutput | TestErrorOutput
     result: TestResult | None = None
 
     @classmethod
@@ -50,8 +69,13 @@ class TestOutput:
 
     @classmethod
     def from_backend(cls, output: BackendCmdOutput) -> "TestOutput":
-        """Fail the test because a backend command did not succeed."""
-        return cls(output, TestResult.FAIL)
+        """Report the test as an error because a backend command did not succeed."""
+        return cls(output, TestResult.ERROR)
+
+    @classmethod
+    def from_error(cls, message: str) -> "TestOutput":
+        """Report the test as an error that kept it from being run or observed."""
+        return cls(TestErrorOutput(message), TestResult.ERROR)
 
     @property
     def lines(self) -> tuple[str, ...]:
@@ -61,9 +85,9 @@ class TestOutput:
     @property
     def failed_command(self) -> str | None:
         """Name of the backend command that stopped the test, if one did."""
-        if isinstance(self.source, DeviceOutput):
-            return None
-        return self.source.name
+        if isinstance(self.source, BackendCmdOutput):
+            return self.source.name
+        return None
 
 
 @dataclass(frozen=True)
