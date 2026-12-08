@@ -41,7 +41,8 @@ Once ``done``, the status is replaced in the report by the result:
      - There is no expected-output file and no Unity summary.
    * - ``ERROR``
      - ottu could not run or observe the test: a backend command failed or timed
-       out, or the device could not be opened or was lost while it was read.
+       out, the device could not be opened or was lost while it was read, or an
+       unexpected error stopped the test.
 
 A suite skipped by a test plan is reported with ``SKIP``. The summary of a suite
 is a line that starts with ``> summary :`` and a verdict: ``all 3 tests passed``,
