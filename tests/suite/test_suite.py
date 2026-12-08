@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import pytest
-from ottu.backend.backend import Backend
+from ottu.backend.backend import Backend, BackendCmd
+from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import (
     Device,
     DeviceAccessSerial,
@@ -18,7 +19,13 @@ from ottu.suite.suite import (
     SuiteRole,
     SuiteSequential,
 )
-from ottu.test import QueueTestReportObserver, TestOutput, TestPath, TestReport
+from ottu.test import (
+    QueueTestReportObserver,
+    TestOutput,
+    TestPath,
+    TestReport,
+    TestResult,
+)
 from ottu.test.test import Test, TestOpts
 
 
@@ -856,6 +863,32 @@ def test_roled_runner_raises_when_a_process_fails(monkeypatch):
             kind=SuiteRole,
             device_pool={"server": (Device(name="server"),)},
         ).run()
+
+
+def test_sequential_suite_goes_on_after_a_test_that_raises(monkeypatch):
+    backend = Backend.from_mapping({"program": {"command": "true"}})
+    executed = []
+
+    def run_command(command, test_path, device, **_kwargs):
+        executed.append(Path(test_path).name)
+        if Path(test_path).name == "a.py":
+            raise RuntimeError("boom")
+        return BackendCmdOutput(command.name, (), BackendCmdResult.SUCCESS, 0)
+
+    monkeypatch.setattr(BackendCmd, "run", run_command)
+    tests = [
+        Test(TestPath(Path(name), Path(name), None, name), backend=backend)
+        for name in ("a.py", "b.py")
+    ]
+
+    reports = SuiteSequential(tests=tests)._runner([Device(name="board-1")])
+
+    assert executed == ["a.py", "b.py"]
+    assert [report.result for report in reports] == [
+        TestResult.ERROR,
+        TestResult.PASS,
+    ]
+    assert reports[0].output.lines == ("RuntimeError: boom",)
 
 
 def test_run_test_runs_the_given_test():

@@ -93,18 +93,40 @@ def test_test_display_name_uses_working_directory_relative_path(tmp_path):
     assert CliOutput._test_name(test_path) == "check.py"
 
 
-def test_test_run_propagates_backend_failure(monkeypatch, tmp_path):
-    """Backend execution failures propagate as host execution errors."""
+def test_test_run_reports_an_unexpected_exception_as_an_error(monkeypatch, tmp_path):
+    """An exception of the host is a result of the test, not a crash of the run."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
     backend = Backend.from_mapping({"program": {"command": "echo program {device}"}})
+    events = []
+    closed = []
+
+    class Observer:
+        def report_changed(self, report):
+            events.append(report)
+
+    class Connection:
+        def close(self):
+            closed.append(True)
 
     def fail_backend(_backend, _test_path, _device, **_kwargs):
         raise RuntimeError("backend failed")
 
+    monkeypatch.setattr(
+        DeviceAccessSerial, "connect", lambda self, config: Connection()
+    )
     monkeypatch.setattr(BackendCmd, "run", fail_backend)
 
-    with pytest.raises(RuntimeError, match="backend failed"):
-        Test(test_path, device=Device(), backend=backend).run()
+    output = Test(
+        test_path,
+        device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
+        backend=backend,
+        observers=(Observer(),),
+    ).run()
+
+    assert output == TestOutput.from_error("RuntimeError: backend failed")
+    assert closed == [True]
+    assert [event.status for event in events] == ["connecting", "program", "done"]
+    assert events[-1].output == output
 
 
 def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
@@ -513,17 +535,18 @@ def test_test_run_fails_before_building_when_no_parser_can_be_created(
     )
     options = TestOpts(output=DeviceOutputOpts(parser=DeviceOutputParserType.EXP_MATCH))
 
-    with pytest.raises(FileNotFoundError, match="No expected-output file"):
-        Test(
-            test_path,
-            options=options,
-            device=Device(),
-            backend=backend,
-            observers=(Observer(),),
-        ).run()
+    output = Test(
+        test_path,
+        options=options,
+        device=Device(),
+        backend=backend,
+        observers=(Observer(),),
+    ).run()
 
+    assert output.result is TestResult.ERROR
+    assert output.lines[0].startswith("FileNotFoundError: No expected-output file")
     assert built == []
-    assert events == []
+    assert events == ["done"]
 
 
 def test_test_run_passes_the_parsers_build_defines_to_the_backend(
