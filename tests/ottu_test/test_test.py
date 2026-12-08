@@ -14,6 +14,7 @@ from ottu.device_output import (
     DeviceOutputParserType,
     DeviceOutputResult,
 )
+from ottu.errors import OttuWarning
 from ottu.test import TestOutput, TestPath, TestResult
 from ottu.test.test import Test, TestOpts
 
@@ -91,6 +92,33 @@ def test_test_display_name_uses_working_directory_relative_path(tmp_path):
     from ottu.cli.output import CliOutput
 
     assert CliOutput._test_name(test_path) == "check.py"
+
+
+def test_test_run_finishes_when_an_observer_fails(monkeypatch, tmp_path):
+    """A failing observer neither stops the test nor hides its result."""
+    test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
+    monkeypatch.setattr(BackendCmd, "run", successful_backend_command)
+    seen = []
+
+    class Failing:
+        def report_changed(self, report):
+            raise OSError("disk full")
+
+    class Recording:
+        def report_changed(self, report):
+            seen.append(report.status)
+
+    with pytest.warns(OttuWarning, match="Failing failed and was ignored"):
+        output = Test(
+            test_path,
+            device=Device(),
+            backend=backend,
+            observers=(Failing(), Recording()),
+        ).run()
+
+    assert output.result is TestResult.PASS
+    assert seen == ["connecting", "program", "done"]
 
 
 def test_test_run_reports_an_unexpected_exception_as_an_error(monkeypatch, tmp_path):

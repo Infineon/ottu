@@ -11,6 +11,7 @@ from typing import Protocol
 from ottu.backend.result import BackendCmdOutput
 from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
+from ottu.errors import warn_observer_failed
 
 from .path import TestPath
 
@@ -142,7 +143,11 @@ class TestReportObserver(Protocol):
 
 
 class TestReportNotifier:
-    """Fan one test report out to every observer."""
+    """Fan one test report out to every observer.
+
+    An observer that raises is reported with a warning and skipped, so that it
+    can neither stop the test nor keep the other observers from the report.
+    """
 
     def __init__(self, observers: Sequence[TestReportObserver] = ()) -> None:
         self._observers = tuple(observers)
@@ -150,7 +155,10 @@ class TestReportNotifier:
     def notify(self, report: TestReport) -> None:
         """Hand the report to each observer in order."""
         for observer in self._observers:
-            observer.report_changed(report)
+            try:
+                observer.report_changed(report)
+            except Exception as error:
+                warn_observer_failed(observer, error)
 
 
 class QueueTestReportObserver:

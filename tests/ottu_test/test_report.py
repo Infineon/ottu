@@ -2,8 +2,10 @@
 
 import queue
 
+import pytest
 from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device_output import DeviceOutput, DeviceOutputResult
+from ottu.errors import OttuWarning
 from ottu.test import (
     QueueTestReportObserver,
     QueueTestReportRelay,
@@ -123,6 +125,22 @@ def test_notifier_hands_each_report_to_every_observer_in_order():
 
     assert first.reports == [building, flashing]
     assert second.reports == [building, flashing]
+
+
+class FailingObserver:
+    def report_changed(self, report):
+        raise OSError("disk full")
+
+
+def test_notifier_warns_about_a_failing_observer_and_keeps_going():
+    before, after = RecordingObserver(), RecordingObserver()
+    report = make_report("done")
+
+    with pytest.warns(OttuWarning, match="FailingObserver failed.*OSError: disk full"):
+        TestReportNotifier((before, FailingObserver(), after)).notify(report)
+
+    assert before.reports == [report]
+    assert after.reports == [report]
 
 
 def test_notifier_without_observers_does_nothing():
