@@ -1,7 +1,6 @@
 """Tests for the ``ottu device`` command group."""
 
 import pytest
-import yaml
 from click.testing import CliRunner
 from ottu.cli.main import cli
 
@@ -171,8 +170,9 @@ def test_device_query_requires_key(dev_list):
 def test_device_query_reports_missing_list(tmp_path):
     result = invoke("uid", "--dev-list", str(tmp_path / "missing.yml"))
 
-    assert result.exit_code != 0
-    assert isinstance(result.exception, FileNotFoundError)
+    assert result.exit_code == 2
+    assert "Error: " in result.output
+    assert "missing.yml" in result.output
 
 
 def test_device_query_reports_invalid_list(tmp_path):
@@ -181,9 +181,8 @@ def test_device_query_reports_invalid_list(tmp_path):
 
     result = invoke("uid", "--dev-list", str(path))
 
-    assert result.exit_code != 0
-    assert isinstance(result.exception, ValueError)
-    assert "Input should be 1" in str(result.exception)
+    assert result.exit_code == 2
+    assert "Input should be 1" in result.output
 
 
 def test_device_query_reports_malformed_yaml(tmp_path):
@@ -192,8 +191,8 @@ def test_device_query_reports_malformed_yaml(tmp_path):
 
     result = invoke("uid", "--dev-list", str(path))
 
-    assert result.exit_code != 0
-    assert isinstance(result.exception, yaml.YAMLError)
+    assert result.exit_code == 2
+    assert "Invalid YAML" in result.output
 
 
 @pytest.mark.parametrize("text", ["name=", "=uno"])

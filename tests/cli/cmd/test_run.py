@@ -75,17 +75,26 @@ backend: debug
 
 def test_run_without_project_marker_requires_device(tmp_path):
     result = CliRunner().invoke(cli, ["--working-dir", str(tmp_path), "run"])
-    assert result.exit_code == 1
-    assert isinstance(result.exception, ValueError)
-    assert str(result.exception) == "At least one device is required."
+    assert result.exit_code == 2
+    assert "Error: At least one device is required." in result.output
+
+
+def test_run_reports_an_invalid_project_file_without_a_traceback(project):
+    root, _ = project
+    (root / ".ottu").write_text("version: 2\nbackend: debug\n", encoding="utf-8")
+
+    result = CliRunner().invoke(cli, ["--working-dir", str(root), "run"])
+
+    assert result.exit_code == 2
+    assert "Unsupported .ottu schema version: 2" in result.output
+    assert str(root / ".ottu") in result.output
 
 
 def test_run_without_tests_requires_device(project):
     root, _ = project
     result = CliRunner().invoke(cli, ["--working-dir", str(root), "run"])
-    assert result.exit_code == 1
-    assert isinstance(result.exception, ValueError)
-    assert str(result.exception) == "At least one device is required."
+    assert result.exit_code == 2
+    assert "Error: At least one device is required." in result.output
 
 
 def test_run_discovers_default_test_directory(project):
@@ -290,9 +299,8 @@ def test_run_rejects_missing_test_path(project):
         cli,
         ["--working-dir", str(root), "run", "missing.py"],
     )
-    assert result.exit_code != 0
-    assert isinstance(result.exception, ValueError)
-    assert str(result.exception) == "Test path 'missing.py' does not exist."
+    assert result.exit_code == 2
+    assert "Error: Test path 'missing.py' does not exist." in result.output
 
 
 def test_run_excludes_valid_test_input(project):
@@ -587,9 +595,8 @@ def test_run_rejects_missing_exclusion(project):
         ],
     )
 
-    assert result.exit_code != 0
-    assert isinstance(result.exception, ValueError)
-    assert str(result.exception) == "Test path 'missing.py' does not exist."
+    assert result.exit_code == 2
+    assert "Error: Test path 'missing.py' does not exist." in result.output
 
 
 @pytest.fixture
@@ -628,7 +635,10 @@ def test_run_plan_runs_every_suite(plan_file):
     assert "suite : second" in result.output
     assert "a.py" in result.output
     assert "b.py" in result.output
-    assert result.output.count("passed") == 2
+    assert result.output.count("> summary : all 1 test passed") == 2
+    assert result.output.endswith(
+        "> plan summary : all 2 suites passed\n" + "═" * 36 + "\n"
+    )
 
 
 def test_run_plan_selects_suites_by_name(plan_file):
@@ -656,9 +666,8 @@ def test_run_plan_rejects_unknown_suite_name(plan_file):
 
     result = run_plan(root, path, "--device", "board-1", "missing")
 
-    assert result.exit_code == 1
-    assert isinstance(result.exception, ValueError)
-    assert str(result.exception) == "No suite in the plan matches 'missing'."
+    assert result.exit_code == 2
+    assert "Error: No suite in the plan matches 'missing'." in result.output
 
 
 def test_run_plan_command_count_overrides_the_plan(plan_file):
@@ -696,9 +705,8 @@ def test_run_plan_rejects_jobs_for_role_suites(project):
 
     result = run_plan(root, plan, "--device", "board-1", "--jobs", "2")
 
-    assert result.exit_code == 1
-    assert isinstance(result.exception, ValueError)
-    assert "Jobs are not supported for role-based tests" in str(result.exception)
+    assert result.exit_code == 2
+    assert "Jobs are not supported for role-based tests" in result.output
 
 
 def test_run_plan_rejects_missing_plan_file(project):
