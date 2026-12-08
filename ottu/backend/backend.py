@@ -98,6 +98,14 @@ class CommandRun:
                     member.kill()
 
 
+class _ToolNotFound(Exception):
+    """The tool of a command does not exist, so retrying it is pointless."""
+
+    def __init__(self, output: BackendCmdOutput) -> None:
+        super().__init__(output.lines[0])
+        self.output = output
+
+
 @dataclass(frozen=True)
 class BackendCmd:
     """One named command in a backend's ordered execution sequence."""
@@ -110,6 +118,8 @@ class BackendCmd:
     extra_args: tuple[str, ...] = ()
 
     RETRY_DELAY_SECONDS: ClassVar[float] = 1.0
+    COMMAND_NOT_FOUND: ClassVar[int] = 127
+    COMMAND_NOT_EXECUTABLE: ClassVar[int] = 126
 
     def __post_init__(self) -> None:
         if self.retries < 1:
@@ -137,12 +147,15 @@ class BackendCmd:
             defines,
             define_prefix,
         )
-        for _ in range(self.retries - 1):
-            output = self._attempt(command, working_dir, run_command)
-            if output.result == BackendCmdResult.SUCCESS:
-                return output
-            sleep(self.RETRY_DELAY_SECONDS)
-        return self._attempt(command, working_dir, run_command)
+        try:
+            for _ in range(self.retries - 1):
+                output = self._attempt(command, working_dir, run_command)
+                if output.result == BackendCmdResult.SUCCESS:
+                    return output
+                sleep(self.RETRY_DELAY_SECONDS)
+            return self._attempt(command, working_dir, run_command)
+        except _ToolNotFound as error:
+            return error.output
 
     def _attempt(
         self,
@@ -150,12 +163,30 @@ class BackendCmd:
         working_dir: str | Path | None,
         run_command: Callable[..., CommandRun],
     ) -> BackendCmdOutput:
-        """Run the rendered command once and describe how it ended."""
-        completed = run_command(
-            command,
-            cwd=working_dir,
-            idle_timeout=self.idle_timeout,
-        )
+        """Run the rendered command once and describe how it ended.
+
+        A command that cannot be started fails like one that the shell could
+        not run, with the status 126 when it cannot be executed. When its tool
+        does not exist, retrying is pointless: ``_ToolNotFound`` ends the
+        attempts with the status 127.
+        """
+        try:
+            completed = run_command(
+                command,
+                cwd=working_dir,
+                idle_timeout=self.idle_timeout,
+            )
+        except OSError as error:
+            not_found = isinstance(error, FileNotFoundError)
+            output = BackendCmdOutput(
+                self.name,
+                (f"Cannot run '{command[0]}': {error.strerror or error}.",),
+                BackendCmdResult.FAILURE,
+                self.COMMAND_NOT_FOUND if not_found else self.COMMAND_NOT_EXECUTABLE,
+            )
+            if not_found:
+                raise _ToolNotFound(output) from error
+            return output
         return BackendCmdOutput.from_output(
             self.name,
             completed.stdout,
