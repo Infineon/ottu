@@ -9,6 +9,7 @@ from pathlib import Path, PureWindowsPath
 from pydantic import BaseModel, ConfigDict, Field
 
 from ottu.config import ProjectConfig
+from ottu.errors import OttuConfigError, OttuInputError
 
 
 class TestPathInput(BaseModel):
@@ -77,19 +78,21 @@ class TestPathContext:
     def _validate_working_dir(self) -> None:
         """Validate that the working directory is a directory when provided."""
         if not Path(self.working_dir).is_dir():
-            raise ValueError(f"Working directory does not exist: {self.working_dir}")
+            raise OttuInputError(
+                f"Working directory does not exist: {self.working_dir}"
+            )
 
     def _validate_project_root(self) -> None:
         """Validate that the project root is a directory when provided."""
         if self.project_root is not None and not Path(self.project_root).is_dir():
-            raise ValueError(f"Project root does not exist: {self.project_root}")
+            raise OttuInputError(f"Project root does not exist: {self.project_root}")
 
     def _validate_test_dirs(self) -> None:
         """Validate and normalize configured test directories."""
         if not self.test_dirs or any(
             not str(test_dir).strip() for test_dir in self.test_dirs
         ):
-            raise ValueError("Test directories must contain non-empty paths.")
+            raise OttuConfigError("Test directories must contain non-empty paths.")
 
         roots = [Path(self.working_dir)]
         if self.project_root:
@@ -125,14 +128,16 @@ class TestPathContext:
     ) -> None:
         """Validate that patterns are non-empty relative glob patterns."""
         if not allow_empty and not patterns:
-            raise ValueError(f"{name} must contain at least one pattern.")
+            raise OttuConfigError(f"{name} must contain at least one pattern.")
         for pattern in patterns:
             if not isinstance(pattern, str) or not pattern.strip():
-                raise ValueError(f"{name} must contain non-empty strings.")
+                raise OttuConfigError(f"{name} must contain non-empty strings.")
             if Path(pattern).is_absolute() or PureWindowsPath(pattern).is_absolute():
-                raise ValueError(f"{name} must contain relative patterns: {pattern}")
+                raise OttuConfigError(
+                    f"{name} must contain relative patterns: {pattern}"
+                )
             if ".." in Path(pattern).parts:
-                raise ValueError(
+                raise OttuConfigError(
                     f"{name} must not escape its test directory: {pattern}"
                 )
 
@@ -168,7 +173,7 @@ class TestPathResolver:
                 }
             )
             if not matched_files and not allow_no_matches:
-                raise ValueError(
+                raise OttuInputError(
                     f"Test pattern '{test_selector}' did not match any files."
                 )
             return [
@@ -178,13 +183,13 @@ class TestPathResolver:
 
         resolved_path = TestPathResolver._find_input(test_selector, context)
         if resolved_path is None:
-            raise ValueError(f"Test path '{test_selector}' does not exist.")
+            raise OttuInputError(f"Test path '{test_selector}' does not exist.")
         if resolved_path.is_dir():
             test_files = sorted(
                 path for path in resolved_path.iterdir() if path.is_file()
             )
             if not test_files:
-                raise ValueError(
+                raise OttuInputError(
                     f"Test directory '{test_selector}' contains no test files."
                 )
             return [
