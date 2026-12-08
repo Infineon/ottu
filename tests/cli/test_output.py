@@ -323,7 +323,7 @@ def test_progress_does_not_leave_blank_line_before_separator():
     progress.finish()
 
     rendered = output.getvalue()
-    assert "\x1b[0m  \n\x1b[?25h- " in rendered
+    assert "\x1b[0m  \n\x1b[?25h\x1b[34m─" in rendered
     assert "\n\n" not in rendered
 
 
@@ -454,8 +454,7 @@ def test_report_devices_indexes_test_and_omits_device_from_result():
     ]
     assert "-" in separators[2]
     assert set(separators[2]).issubset({"-", " "})
-    assert "-" in separators[3]
-    assert set(separators[3]).issubset({"-", " "})
+    assert set(separators[3]) == {"─"}
     assert set(separators[-1]) == {"─"}
     assert (
         separator_line_indices[3] < lines.index("1 passed") < separator_line_indices[4]
@@ -539,10 +538,154 @@ def test_finish_prints_the_output_of_failed_tests_only():
     cli_output.finish()
 
     report = output.getvalue()
-    assert "  failed in the device output\n  expected 1, got 2\n" in report
-    assert "  backend command exited with code 1\n  [error] bad syntax\n" in report
+    assert "  ┌ device output\n  │ expected 1, got 2\n  └\n" in report
+    assert "  ┌ compile output\n  │ [error] bad syntax\n  └\n" in report
+    assert "backend command exited" not in report
+    assert "failed in the device output" not in report
     assert "all fine" not in report
-    assert report.index("expected 1, got 2") < report.index("2 failed")
+    assert report.index("2 failed") < report.index("expected 1, got 2")
+    lines = report.splitlines()
+    summary_index = next(
+        index for index, line in enumerate(lines) if "2 failed" in line
+    )
+    failure_heading_index = lines.index("> failure details:")
+    assert set(lines[summary_index - 1]) == {"─"}
+    assert set(lines[summary_index + 1]) == {"─"}
+    assert summary_index + 2 == failure_heading_index
+    assert "-" in lines[failure_heading_index + 1]
+    assert "-" not in lines[failure_heading_index + 2]
+    first_failure_index = failure_heading_index + 2
+    assert lines[first_failure_index + 1] == "  ┌ device output"
+    device_error_index = lines.index("  │ expected 1, got 2")
+    backend_error_index = lines.index("  │ [error] bad syntax")
+    assert lines[device_error_index + 1] == "  └"
+    assert "-" in lines[device_error_index + 2]
+    assert set(lines[-1]) == {"─"}
+    assert lines[backend_error_index + 1] == "  └"
+    assert backend_error_index + 2 == len(lines) - 1
+
+
+def test_finish_prints_one_closing_separator_when_nothing_failed():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    test_path = make_test("good.py").test_path
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS)),
+        )
+    )
+
+    cli_output.finish()
+
+    lines = output.getvalue().splitlines()
+    assert "failure details" not in output.getvalue()
+    assert lines[-1] == "─" * len(lines[-1])
+    assert lines[-2] == "1 passed"
+
+
+def test_finish_shows_backend_diagnostics_with_context_only():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    test_path = make_test("build.ino").test_path
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_backend(
+                BackendCmdOutput(
+                    "build",
+                    (
+                        "Starting verbose build",
+                        "Compiling unrelated file",
+                        "In function 'setup':",
+                        "src/main.ino:2:3: error: 'err' was not declared",
+                        "  err",
+                        "  ^~~",
+                        "Linking successful objects",
+                        "Writing build summary",
+                        "Error during build: exit status 1",
+                    ),
+                    BackendCmdResult.FAILURE,
+                    1,
+                )
+            ),
+        )
+    )
+
+    cli_output.finish()
+
+    report = output.getvalue()
+    assert "src/main.ino:2:3: error: 'err' was not declared" in report
+    assert "In function 'setup':" in report
+    assert "  err" in report
+    assert "  ^~~" in report
+    assert "Starting verbose build" not in report
+    assert "Compiling unrelated file" not in report
+    assert "Linking successful objects" not in report
+    assert "Writing build summary" in report
+    assert "... output omitted ..." in report
+
+
+def test_failure_output_is_quoted_in_a_gutter_with_highlighted_errors():
+    output = StringIO()
+    console = Console(
+        file=output, width=160, force_terminal=True, color_system="standard"
+    )
+    cli_output = CliOutput(console=console)
+    test_path = make_test("build.ino").test_path
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_backend(
+                BackendCmdOutput(
+                    "build",
+                    ("a.ino:2:3: error: 'x' was not declared", "", "tail"),
+                    BackendCmdResult.FAILURE,
+                    1,
+                )
+            ),
+        )
+    )
+
+    cli_output.finish()
+
+    rendered = output.getvalue()
+    assert "\x1b[1;31merror:\x1b[0m" in rendered
+    assert "build output" in rendered
+    assert "\x1b[2;34m  │\x1b[0m\n" in rendered
+
+
+def test_finish_preserves_backend_output_without_recognized_diagnostics():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    test_path = make_test("build.ino").test_path
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_backend(
+                BackendCmdOutput(
+                    "build",
+                    ("custom tool returned status 2", "use --help for details"),
+                    BackendCmdResult.FAILURE,
+                    2,
+                )
+            ),
+        )
+    )
+
+    cli_output.finish()
+
+    report = output.getvalue()
+    assert "custom tool returned status 2" in report
+    assert "use --help for details" in report
 
 
 def test_finish_reports_a_timed_out_backend_command():
@@ -561,4 +704,4 @@ def test_finish_reports_a_timed_out_backend_command():
     )
     cli_output.finish()
 
-    assert "backend command timed out" in output.getvalue()
+    assert "  ┌ program output (timed out)\n  └\n" in output.getvalue()
