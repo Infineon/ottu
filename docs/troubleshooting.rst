@@ -4,9 +4,10 @@ Troubleshooting
 .. note::
 
    ottu is in an early stage. Invalid inputs and configuration are reported as
-   one ``Error: ...`` line and exit with code 2. Other errors, such as a device
-   that fails while a test runs, are still shown as a Python traceback; the
-   message is on the last line.
+   one ``Error: ...`` line and exit with code 2. A problem that happens while a
+   test runs is reported as an ``ERROR`` result of that test. Other errors, such
+   as a device that is missing when the run starts, can still be shown as a
+   Python traceback; the message is on the last line.
 
 How to read a failed run
 ------------------------
@@ -17,12 +18,13 @@ Two different things can go wrong:
   Look at the saved output of the test (see :doc:`/reference/output`) and compare
   it with what you expect.
 - A **test errors**: ottu could not run or observe the test, for example because
-  the build or flash command failed or the device could not be opened. The test
-  is reported as ``ERROR`` with the cause, and the run goes on with the next
-  test.
-- The **run itself fails**: ottu stops with an error before or while running.
-  This also stops the remaining suites of a plan. The sections below list the
-  common messages.
+  the build or flash command failed, the device could not be opened, or an
+  unexpected error occurred. The test is reported as ``ERROR`` with the cause
+  (an unexpected one is shown as ``ExceptionName: message``), and the run goes
+  on with the next test.
+- The **run itself fails**: ottu stops with an error before running, for
+  example because the input is invalid or no device matches. This also stops
+  the remaining suites of a plan. The sections below list the common messages.
 
 No device found
 ---------------
