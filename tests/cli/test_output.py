@@ -820,6 +820,20 @@ def test_plan_finished_does_not_list_the_suites_when_all_passed():
     assert " - passed" not in output.getvalue()
 
 
+def test_plan_finished_counts_a_suite_without_tests_as_unverified():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    run_suite(cli_output, "empty", [])
+    assert "> summary : no tests" in output.getvalue()
+    output.truncate(0)
+    output.seek(0)
+
+    cli_output.plan_finished()
+
+    assert " - unverified : empty" in output.getvalue()
+    assert "> plan summary : none of the 1 suite passed" in output.getvalue()
+
+
 def test_plan_finished_prints_nothing_without_suites():
     output = StringIO()
     cli_output = CliOutput(console=Console(file=output, width=160))
