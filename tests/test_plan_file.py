@@ -2,6 +2,7 @@
 
 import pytest
 from ottu.device import DeviceInput
+from ottu.errors import OttuConfigError
 from ottu.plan import PlanFile, PlanTestInput
 from ottu.suite.builder import SuiteDeviceInput
 from pydantic import ValidationError
@@ -59,30 +60,24 @@ def test_plan_file_rejects_unsupported_version(tmp_path):
     path = tmp_path / "plan.yml"
     path.write_text("version: 2\n", encoding="utf-8")
 
-    with pytest.raises(ValidationError) as error:
+    with pytest.raises(OttuConfigError, match="version: Input should be 1"):
         PlanFile.from_file(path)
-
-    assert any(item["type"] == "literal_error" for item in error.value.errors())
 
 
 def test_plan_file_rejects_non_integer_version(tmp_path):
     path = tmp_path / "plan.yml"
     path.write_text("version: '1'\n", encoding="utf-8")
 
-    with pytest.raises(ValidationError) as error:
+    with pytest.raises(OttuConfigError, match="version: Input should be 1"):
         PlanFile.from_file(path)
-
-    assert any(item["type"] == "literal_error" for item in error.value.errors())
 
 
 def test_plan_file_rejects_missing_version(tmp_path):
     path = tmp_path / "plan.yml"
     path.write_text("suites: []\n", encoding="utf-8")
 
-    with pytest.raises(ValidationError) as error:
+    with pytest.raises(OttuConfigError, match="version: Field required"):
         PlanFile.from_file(path)
-
-    assert any(item["type"] == "missing" for item in error.value.errors())
 
 
 @pytest.mark.parametrize(

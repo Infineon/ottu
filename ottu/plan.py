@@ -6,7 +6,6 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-import yaml
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -17,8 +16,8 @@ from pydantic import (
 
 from ottu.backend.backend import Backend
 from ottu.device import DeviceInput
+from ottu.errors import InsufficientDevicesError, OttuInputError
 from ottu.suite.builder import (
-    InsufficientDevicesError,
     SuiteBuilder,
     SuiteDeviceInput,
     SuiteInput,
@@ -26,6 +25,7 @@ from ottu.suite.builder import (
 from ottu.suite.report import SuiteSkipNotifier
 from ottu.suite.suite import RoleCount, Suite, SuiteCount
 from ottu.test import TestPathContext, TestPathInput, TestReportObserver
+from ottu.yaml_file import load_model
 
 
 def _as_list(value: Any) -> Any:
@@ -89,8 +89,7 @@ class PlanFile(BaseModel):
     @classmethod
     def from_file(cls, path: str | Path) -> "PlanFile":
         """Load and validate a test plan file."""
-        with Path(path).open(encoding="utf-8") as plan_file:
-            return cls.model_validate(yaml.safe_load(plan_file))
+        return load_model(cls, path, "test plan")
 
 
 class Plan:
@@ -254,7 +253,7 @@ class Plan:
         """
         for selector in selectors:
             if not any(self._matches(suite, (selector,)) for suite in self.suites):
-                raise ValueError(f"No suite in the plan matches '{selector}'.")
+                raise OttuInputError(f"No suite in the plan matches '{selector}'.")
         return [
             suite
             for suite in self.suites
@@ -273,7 +272,9 @@ class Plan:
         if isinstance(command_count, int):
             return command_count
         if isinstance(plan_count, int):
-            raise ValueError("Role counts cannot mix integer and role=count values.")
+            raise OttuInputError(
+                "Role counts cannot mix integer and role=count values."
+            )
         if plan_count is None:
             return command_count
 
@@ -302,7 +303,7 @@ class Plan:
                 test_inputs.append(TestPathInput(test_selector=test))
         if plan_suite.count is not None:
             if role_counts:
-                raise ValueError(
+                raise OttuInputError(
                     "Role counts cannot mix integer and role=count values."
                 )
             count: SuiteCount | None = plan_suite.count
