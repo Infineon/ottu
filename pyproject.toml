@@ -97,7 +97,8 @@ files = ["ottu"]
 root_package = "ottu"
 include_external_packages = false
 
-# Leaf packages know nothing about the rest of ottu; only ottu.config may be shared.
+# Leaf packages know nothing about the rest of ottu; only ottu.config,
+# ottu.errors and ottu.yaml_file may be shared.
 [[tool.importlinter.contracts]]
 name = "device does not import other ottu packages"
 type = "forbidden"
