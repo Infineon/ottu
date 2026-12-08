@@ -50,13 +50,26 @@ class Test:
         self.notifier = TestReportNotifier(self.observers)
 
     def run(self) -> TestOutput:
-        """Run one resolved test, report it as done, and return its output."""
+        """Run one resolved test, report it as done, and return its output.
+
+        A test never raises once it can run: anything that goes wrong is
+        reported as an ``ERROR`` result with its cause, so that the other
+        tests still run.
+        """
         if self.backend is None:
             raise ValueError("Test backend is required.")
         device = self.device
         if device is None:
             raise ValueError("Test device is required.")
 
+        try:
+            output = self._execute(self.backend, device)
+        except Exception as error:
+            output = TestOutput.from_error(f"{type(error).__name__}: {error}")
+        return self._finish(output)
+
+    def _execute(self, backend: Backend, device: Device) -> TestOutput:
+        """Connect, run the backend and read the device; return the output."""
         parser = DeviceOutputParserFactory.create(
             self.test_path.absolute_path,
             self.options.output,
@@ -65,32 +78,26 @@ class Test:
         try:
             connection = device.connect()
         except OSError as error:
-            return self._finish(
-                TestOutput.from_error(f"Could not open the device: {error}")
-            )
+            return TestOutput.from_error(f"Could not open the device: {error}")
         try:
-            backend_output = self._run_backend(self.backend, parser, device)
+            backend_output = self._run_backend(backend, parser, device)
             if (
                 backend_output is not None
                 and backend_output.result is not BackendCmdResult.SUCCESS
             ):
-                output = TestOutput.from_backend(backend_output)
-            elif connection is not None:
-                self._notify("executing")
-                try:
-                    output = TestOutput.from_device(parser.parse(connection))
-                except OSError as error:
-                    output = TestOutput.from_error(
-                        f"Lost the connection to the device: {error}"
-                    )
-            else:
-                output = TestOutput.from_device(
-                    DeviceOutput((), DeviceOutputResult.PASS)
+                return TestOutput.from_backend(backend_output)
+            if connection is None:
+                return TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
+            self._notify("executing")
+            try:
+                return TestOutput.from_device(parser.parse(connection))
+            except OSError as error:
+                return TestOutput.from_error(
+                    f"Lost the connection to the device: {error}"
                 )
         finally:
             if connection is not None:
                 connection.close()
-        return self._finish(output)
 
     def _finish(self, output: TestOutput) -> TestOutput:
         """Report the test as done with its output, and return the output."""
