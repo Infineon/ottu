@@ -14,7 +14,12 @@ from rich.text import Text
 
 from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import Device
-from ottu.device_output import DeviceOutput, DeviceOutputResult
+from ottu.device_output import (
+    DeviceOutput,
+    DeviceOutputFrameOpts,
+    DeviceOutputParserExpected,
+    DeviceOutputResult,
+)
 from ottu.suite.report import SuiteReport
 from ottu.test import TestOutput, TestPath, TestReport, TestResult
 
@@ -380,11 +385,40 @@ class CliOutput:
             heading.append(self._display_status(report), style="red")
             self._print_separator(spaced=True)
             self._console.print(heading, soft_wrap=True)
-            self._print_external_output(
-                self._output_label(output), self._diagnostic_lines(output)
-            )
+            if (diff := self._expected_diff(report, output)) is not None:
+                self._print_external_output(
+                    "output diff (expected → actual)", diff, is_diff=True
+                )
+            else:
+                self._print_external_output(
+                    self._output_label(output), self._diagnostic_lines(output)
+                )
 
-    def _print_external_output(self, label: str, lines: tuple[str, ...]) -> None:
+    @staticmethod
+    def _expected_diff(
+        report: TestReport, output: TestOutput
+    ) -> tuple[str, ...] | None:
+        """Diff a failed test's device output against its expected-output file."""
+        if report.result is not TestResult.FAIL or not isinstance(
+            output.source, DeviceOutput
+        ):
+            return None
+        expected_file = DeviceOutputParserExpected.expected_file_for(
+            report.test_path.absolute_path
+        )
+        if expected_file is None:
+            return None
+        try:
+            expected = DeviceOutputParserExpected.expected_lines(
+                expected_file, DeviceOutputFrameOpts(token=None)
+            )
+        except OSError:
+            return None
+        return DeviceOutputParserExpected.diff(expected, output.lines) or None
+
+    def _print_external_output(
+        self, label: str, lines: tuple[str, ...], *, is_diff: bool = False
+    ) -> None:
         """Print text produced by another tool in a gutter that marks it as quoted."""
         gutter_style = "blue dim"
         header = Text("  ┌ ", style=gutter_style)
@@ -392,7 +426,9 @@ class CliOutput:
         self._console.print(header, soft_wrap=True)
         for line in lines:
             body = Text(f" {line.rstrip()}" if line.strip() else "")
-            if line == _OMITTED_MARKER:
+            if is_diff:
+                body.stylize(self._diff_style(line))
+            elif line == _OMITTED_MARKER:
                 body.stylize("dim italic")
             else:
                 body.highlight_regex(_ERROR_HIGHLIGHT, "bold red")
@@ -401,6 +437,19 @@ class CliOutput:
             text.append_text(body)
             self._console.print(text, soft_wrap=True)
         self._console.print(Text("  └", style=gutter_style), soft_wrap=True)
+
+    @staticmethod
+    def _diff_style(line: str) -> str:
+        """Color a unified diff line by what it adds, removes or locates."""
+        if line.startswith(("---", "+++")):
+            return "bold"
+        if line.startswith("@@"):
+            return "cyan"
+        if line.startswith("-"):
+            return "red"
+        if line.startswith("+"):
+            return "green"
+        return ""
 
     @staticmethod
     def _diagnostic_lines(output: TestOutput) -> tuple[str, ...]:
