@@ -108,6 +108,13 @@ A command that prints nothing for ``idle_timeout`` seconds is killed and counts
 as failed, so the test is an ``ERROR``. If a step is slow without printing, give it a longer ``idle_timeout``
 in the backend file (see :doc:`/user-guide/backends`).
 
+``Cannot run '<tool>': No such file or directory.``
+   The command of a step, such as ``arduino-cli``, is not installed or is not on
+   the ``PATH``. The test is an ``ERROR`` for that step, for example
+   ``ERROR (build)``, and the step is not retried. Install the tool, or point the
+   backend file to its full path. ``Permission denied`` means the file is not
+   executable; that step is retried like any failure.
+
 The device cannot be opened, or is lost while the test runs
    The test is reported as ``ERROR``, with a message such as ``Could not open the
    device: ...`` or ``Lost the connection to the device: ...``, and the other

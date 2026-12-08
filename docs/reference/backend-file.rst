@@ -48,7 +48,7 @@ command, and its value must be a mapping with at least a ``command``. Commands
 run in declaration order. A command string is split into arguments like a
 shell does. A failed command stops the sequence. Each command retries failures
 and timeouts up to its configured attempt count, waiting one second between
-attempts.
+attempts. A command whose tool does not exist fails at once, without retries.
 
 Placeholders
 ------------

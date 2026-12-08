@@ -104,7 +104,8 @@ arguments like a shell would, or as a list of arguments:
 Commands are run directly, not by a shell, so pipes, redirections and variable
 expansion are not available. To use them, call a shell explicitly, as in
 ``sh -c '...'``. The output of a command is captured. A failed command stops
-the sequence after exhausting its retries.
+the sequence after exhausting its retries, except when its tool does not exist,
+which fails at once.
 
 Commands run in the directory where ottu was started.
 
