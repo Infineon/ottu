@@ -8,6 +8,7 @@ from ottu.device import (
     Device,
     DeviceAccessSerial,
 )
+from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.suite.suite import (
     RoleCount,
     Suite,
@@ -17,7 +18,7 @@ from ottu.suite.suite import (
     SuiteRole,
     SuiteSequential,
 )
-from ottu.test import QueueTestReportObserver, TestPath, TestReport
+from ottu.test import QueueTestReportObserver, TestOutput, TestPath, TestReport
 from ottu.test.test import Test, TestOpts
 
 
@@ -862,12 +863,18 @@ def test_run_test_runs_the_given_test():
     executed = []
 
     class FakeTest:
+        test_path = TestPath(Path("check.py"), Path("check.py"), None, "check.py")
+        device = None
+
         def run(self):
             executed.append(True)
+            return TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
 
-    Suite._run_test(FakeTest())
+    report = Suite._run_test(FakeTest())
 
     assert executed == [True]
+    assert report.status == "done"
+    assert report.passed
 
 
 def test_run_test_queues_a_report_through_the_observer():
