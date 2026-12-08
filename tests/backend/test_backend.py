@@ -1,5 +1,6 @@
 """Backend definition and execution tests."""
 
+import shlex
 import subprocess
 import sys
 import time
@@ -183,15 +184,120 @@ def test_backend_run_returns_only_the_stages_it_ran():
     assert outputs == [success("program")]
 
 
+def test_backend_rejects_a_command_line_with_an_unbalanced_quote():
+    with pytest.raises(OttuConfigError, match="not a valid command line") as error:
+        make_backend(build="echo 'a")
+
+    assert "No closing quotation" in str(error.value)
+    assert "Backend command 'build'" in str(error.value)
+
+
+def test_backend_rejects_unknown_command_settings():
+    with pytest.raises(OttuConfigError) as error:
+        make_backend(build={"command": "make", "retrys": 3, "idle_timout": 5})
+
+    message = str(error.value)
+    assert "Backend command 'build' has unknown setting(s): idle_timout, retrys." in (
+        message
+    )
+    assert "command, status, retries, idle_timeout, extra_args" in message
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "echo {name}",
+        "echo {device} {address} {test_path} {defines}",
+        "echo {{literal}}",
+        "echo {name!r} {name!s} {name!a}",
+        "echo {name:>10}",
+        "echo {name:{device}}",
+        "echo --board={name}",
+    ],
+)
+def test_backend_accepts_the_documented_placeholders(template):
+    assert make_backend(build=template).commands[0].command[0] == "echo"
+
+
+@pytest.mark.parametrize(
+    ("template", "problem"),
+    [
+        ("echo {nme}", "unknown placeholder '{nme}'"),
+        ("echo {name:{nme}}", "unknown placeholder '{nme}'"),
+        ("echo {}", "positional placeholder '{}'"),
+        ("echo {0}", "positional placeholder '{0}'"),
+        ("echo {name.upper}", "placeholder '{name.upper}' is not supported"),
+        ("echo {name[0]}", "placeholder '{name[0]}' is not supported"),
+        ("echo {name!z}", "unknown conversion '!z'"),
+        ("echo {", "Single '{' encountered"),
+        ("echo }", "Single '}' encountered"),
+    ],
+)
+def test_backend_rejects_placeholders_that_cannot_be_rendered(template, problem):
+    with pytest.raises(OttuConfigError) as error:
+        make_backend(build=template)
+
+    assert f"Backend command 'build': {problem}" in str(error.value)
+    assert f"(in {shlex.split(template)[1]!r})" in str(error.value)
+
+
+def test_backend_lists_the_known_placeholders_for_an_unknown_one():
+    with pytest.raises(OttuConfigError) as error:
+        make_backend(build="echo {nme}")
+
+    assert "{test_path}, {name}, {device}, {address}, {defines}" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        {"command": ["tool", "{nme}"]},
+        {"command": "tool", "extra_args": ["--board", "{nme}"]},
+    ],
+)
+def test_backend_validates_every_argument_of_a_command(command):
+    with pytest.raises(OttuConfigError, match="unknown placeholder '{nme}'"):
+        make_backend(build=command)
+
+
+def test_command_built_directly_is_validated_too():
+    with pytest.raises(OttuConfigError, match="unknown placeholder '{x}'"):
+        BackendCmd("build", ("tool", "{x}"), "building")
+
+
+def test_command_needing_a_value_the_device_lacks_fails_without_running():
+    backend = make_backend(build={"command": "tool {address}", "retries": 3})
+    calls = []
+    sleeps = []
+
+    outputs = run_failing(
+        backend, lambda command, **kwargs: calls.append(command), sleeps
+    )
+
+    assert outputs == [
+        BackendCmdOutput(
+            "build",
+            (
+                "No value for the placeholder {address}: "
+                "the device does not provide it.",
+            ),
+            BackendCmdResult.FAILURE,
+            BackendCmd.COMMAND_NOT_EXECUTABLE,
+        )
+    ]
+    assert calls == []
+    assert sleeps == []
+
+
 def test_backend_loads_parametric_yaml(tmp_path):
     """YAML commands preserve placeholders until a device is supplied."""
     definition = tmp_path / "backend.yml"
     definition.write_text(
         """
 build:
-  command: arduino-cli compile --board {board}
+  command: arduino-cli compile --board {name}
 program:
-  command: [arduino-cli, upload, --port, '{port}']
+  command: [arduino-cli, upload, --port, '{address}']
 """,
         encoding="utf-8",
     )
@@ -202,7 +308,7 @@ program:
         "arduino-cli",
         "compile",
         "--board",
-        "{board}",
+        "{name}",
     )
 
 
