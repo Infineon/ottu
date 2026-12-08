@@ -3,7 +3,7 @@
 import click
 import pytest
 from click.testing import CliRunner
-from ottu.cli.main import cli
+from ottu.cli.main import _show_warning, cli
 
 
 @pytest.fixture
@@ -22,6 +22,12 @@ def test_cli_help(runner):
     result = runner.invoke(cli, ["--help"])
     assert result.exit_code == 0
     assert "On-target testing utility" in result.output
+
+
+def test_cli_prints_other_warnings_as_python_does(capsys):
+    _show_warning("careful", UserWarning, "file.py", 3)
+
+    assert "file.py:3: UserWarning: careful" in capsys.readouterr().err
 
 
 def test_main(monkeypatch):
