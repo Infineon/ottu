@@ -111,6 +111,23 @@ def test_run_discovers_default_test_directory(project):
     assert "PASS" in result.output
 
 
+def test_run_goes_on_and_warns_when_the_results_cannot_be_saved(project):
+    root, _ = project
+    (root / "tests").mkdir()
+    (root / "tests" / "check.py").touch()
+    (root / "tests" / "results").write_text("not a directory", encoding="utf-8")
+
+    result = CliRunner().invoke(
+        cli,
+        ["--working-dir", str(root), "run", "--device", "board-1"],
+    )
+
+    assert result.exit_code == 0
+    assert "Warning: TestOutputExporter failed and was ignored: " in result.output
+    assert "check.py  PASS" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_run_lists_devices_before_indexed_test_results(project):
     root, _ = project
     test_file = root / "tests" / "check.py"
