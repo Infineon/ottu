@@ -1,5 +1,6 @@
 """Human-readable reporting for the Ottu command line."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -15,6 +16,14 @@ from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.suite.report import SuiteReport
 from ottu.test import TestOutput, TestPath, TestReport, TestResult
+
+_DIAGNOSTIC_MARKER = re.compile(
+    r"\b(?:\w*error|fatal|exception|failed|failure|traceback)\b"
+    r"|undefined reference|not found",
+    re.IGNORECASE,
+)
+_ERROR_HIGHLIGHT = re.compile(r"\b(?:fatal )?error:", re.IGNORECASE)
+_OMITTED_MARKER = "... output omitted ..."
 
 
 class CliOutput:
@@ -216,7 +225,6 @@ class CliOutput:
         if not self._suite_active:
             return
 
-        self._print_failures()
         results = [report.result for report in self._reports]
         summary = [
             f"{count} {label}"
@@ -229,17 +237,26 @@ class CliOutput:
             if (count := sum(item is result for item in results)) > 0
         ]
         summary_line = Text(", ".join(summary) if summary else "0 tests")
-        self._print_separator(spaced=True)
+        self._print_separator()
         self._console.print(summary_line)
+        self._print_failures()
         self._print_separator()
         self._suite_active = False
 
     def _print_failures(self) -> None:
         """Print the captured output of every failed test of the suite."""
-        for report in self._reports:
-            output = report.output
-            if output is None or report.result is not TestResult.FAIL:
-                continue
+        failures = [
+            (report, report.output)
+            for report in self._reports
+            if report.output is not None and report.result is TestResult.FAIL
+        ]
+        if not failures:
+            return
+
+        self._print_separator()
+        failure_heading = Text("> failure details:", style="blue")
+        self._console.print(failure_heading, soft_wrap=True)
+        for report, output in failures:
             heading = Text(
                 self._display_name(report.test_path, self._device_index(report.device))
             )
@@ -247,19 +264,70 @@ class CliOutput:
             heading.append(self._display_status(report), style="red")
             self._print_separator(spaced=True)
             self._console.print(heading, soft_wrap=True)
-            self._console.print(Text(f"  {self._failure_detail(output)}"))
-            for line in output.lines:
-                self._console.print(Text(f"  {line.rstrip()}"), soft_wrap=True)
+            self._print_external_output(
+                self._output_label(output), self._diagnostic_lines(output)
+            )
+
+    def _print_external_output(self, label: str, lines: tuple[str, ...]) -> None:
+        """Print text produced by another tool in a gutter that marks it as quoted."""
+        gutter_style = "blue dim"
+        header = Text("  ┌ ", style=gutter_style)
+        header.append(label, style="blue")
+        self._console.print(header, soft_wrap=True)
+        for line in lines:
+            body = Text(f" {line.rstrip()}" if line.strip() else "")
+            if line == _OMITTED_MARKER:
+                body.stylize("dim italic")
+            else:
+                body.highlight_regex(_ERROR_HIGHLIGHT, "bold red")
+            text = Text()
+            text.append("  │", style=gutter_style)
+            text.append_text(body)
+            self._console.print(text, soft_wrap=True)
+        self._console.print(Text("  └", style=gutter_style), soft_wrap=True)
 
     @staticmethod
-    def _failure_detail(output: TestOutput) -> str:
-        """Describe what the heading does not: how the failed stage ended."""
+    def _diagnostic_lines(output: TestOutput) -> tuple[str, ...]:
+        """Select backend error lines and nearby context from captured output."""
+        if isinstance(output.source, DeviceOutput) or not output.lines:
+            return output.lines
+
+        matches = [
+            index
+            for index, line in enumerate(output.lines)
+            if _DIAGNOSTIC_MARKER.search(line)
+        ]
+        if not matches:
+            return output.lines
+
+        selected = {
+            index
+            for match in matches
+            for index in range(
+                max(0, match - 1),
+                min(len(output.lines), match + 3),
+            )
+        }
+        lines: list[str] = []
+        previous = -2
+        for index, line in enumerate(output.lines):
+            if index not in selected:
+                continue
+            if previous >= 0 and index > previous + 1:
+                lines.append(_OMITTED_MARKER)
+            lines.append(line)
+            previous = index
+        return tuple(lines)
+
+    @staticmethod
+    def _output_label(output: TestOutput) -> str:
+        """Name the tool output, noting when its backend command timed out."""
         source = output.source
         if isinstance(source, DeviceOutput):
-            return "failed in the device output"
+            return "device output"
         if source.result is BackendCmdResult.TIMEOUT:
-            return "backend command timed out"
-        return f"backend command exited with code {source.returncode}"
+            return f"{source.name} output (timed out)"
+        return f"{source.name} output"
 
     def _print_line(self, line: Text) -> None:
         self._console.print(line, soft_wrap=True)
