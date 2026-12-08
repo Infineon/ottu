@@ -134,9 +134,11 @@ Read the results
 While tests run, ottu shows a line per test with its current status. When it
 ends, the result of each test (``PASS``, ``FAIL`` or ``UNVERIFIED``) and a
 summary are shown. A test that failed because a backend command failed shows
-the command next to the result, for example ``FAIL (flash)``. The output of
-each test is saved under the ``results``
-directory (see :doc:`project-setup`).
+the command next to the result, for example ``FAIL (flash)``. After the
+summary, a ``> failure details:`` section repeats each failed test with the
+output that made it fail, so the cause is visible without opening a file (see
+:doc:`/reference/output`). The complete output of each test is saved under the
+``results`` directory (see :doc:`project-setup`).
 
 .. note::
 
