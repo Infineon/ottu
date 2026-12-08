@@ -468,6 +468,21 @@ def test_report_devices_indexes_test_and_omits_device_from_result():
     assert "1 passed" in report
 
 
+def test_suite_started_has_no_heading_for_an_unnamed_suite():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    device = Device.from_input(DeviceInput(name="board", address="/dev/ttyUSB0"))
+    test_path = make_test("check.py", device).test_path
+
+    cli_output.suite_started(SuiteReport(None, (device,), (test_path,)))
+
+    lines = output.getvalue().splitlines()
+    assert "suite" not in output.getvalue()
+    assert set(lines[0]) == {"─"}
+    assert lines[1] == "> device [1]"
+    assert len({len(line) for line in lines if set(line) <= {"─", "-", " "}}) == 1
+
+
 def test_device_output_colors_prefix_and_keys():
     output = StringIO()
     console = Console(file=output, force_terminal=True, color_system="standard")
