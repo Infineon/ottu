@@ -134,8 +134,10 @@ select the other modes, like the command-line options do. A ``TestReport`` holds
 the test path, the free-text status, the device, and a ``TestOutput`` with its result.
 ``report.finished`` is true on the final report, once its output has a result.
 When a backend command stopped the test, ``report.output.failed_command`` names
-it, for example ``flash``; it is ``None`` when the result comes from the output
-of the device.
+it, for example ``flash``, and the result is ``ERROR``; it is ``None`` when the
+result comes from the output of the device, or from an error such as a device
+that could not be opened (``report.output.source`` is then a ``TestErrorOutput``
+with the ``message``).
 
 Observers receive the reports in the parent process, also for tests that run in
 parallel. The ``TestOutputExporter`` and ``CliOutput`` of the command line are
@@ -157,7 +159,9 @@ subclasses ``ottu.device.DeviceAccess`` and implements:
    turn.
 
 ``_validate()``
-   Check the address and UID of the object, raising ``ValueError`` if invalid.
+   Check the address and UID of the object, raising
+   ``ottu.errors.OttuInputError`` if invalid so that the command line reports it
+   without a traceback.
 
 ``acquire()``
    Resolve the hardware, for example find the address from the UID, and return

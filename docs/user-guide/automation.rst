@@ -47,15 +47,17 @@ Decide pass or fail
    that only checks the exit status will not notice failing tests.
 
 Until the exit status reflects the results, check the console output yourself. A
-finished suite ends with a summary line such as ``2 passed, 1 failed``, and each
+finished suite ends with a summary such as ``> summary : only 2 out of 3 tests
+passed``, and a plan ends with a ``> plan summary :`` report that lists the
+suites by outcome, including the skipped ones. Each
 test line ends with its result (``UNVERIFIED`` may also deserve attention). A
-test whose build or flash command failed ends with ``FAIL`` and the name of the
-command, for example ``FAIL (flash)``. For example, in a shell script:
+test whose build or flash command failed ends with ``ERROR`` and the name of the
+command, for example ``ERROR (flash)``. For example, in a shell script:
 
 .. code-block:: bash
 
    ottu run --plan plan.yaml --dev-list bench.yaml | tee ottu.log
-   if grep -qE ' FAIL( \(.*\))? *$' ottu.log; then exit 1; fi
+   if grep -qE ' (FAIL|ERROR)( \(.*\))? *$' ottu.log; then exit 1; fi
 
 An error that is not a test failure, such as a missing device or an invalid file,
 stops the run and makes the command exit with a non-zero status. A build or flash

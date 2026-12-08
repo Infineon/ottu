@@ -143,7 +143,7 @@ ottu builds the test, uploads it to the board, reads its output and prints:
          - - - - - - - - - - - - - - - - - - - - - - - - -
          [1] hello-universe/hello-universe.ino  PASS
          - - - - - - - - - - - - - - - - - - - - - - - - -
-         1 passed
+         > summary : all 1 test passed
          ─────────────────────────────────────────────────
 
 While the test runs, its line shows each step: ``connecting``, ``building``,
