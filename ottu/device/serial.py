@@ -5,6 +5,8 @@ from typing import Any, cast
 
 from serial import Serial
 
+from ottu.errors import DeviceNotFoundError, OttuInputError
+
 from .access import ConnectionConfig, DeviceAccess, DeviceConnection
 
 
@@ -46,9 +48,9 @@ class DeviceAccessSerial(DeviceAccess):
 
     def _validate(self) -> None:
         if self.address and not self._is_port(self.address):
-            raise ValueError(f"Unsupported serial address '{self.address}'.")
+            raise OttuInputError(f"Unsupported serial address '{self.address}'.")
         if self.uid is not None and not self._is_uid(self.uid):
-            raise ValueError(f"Invalid serial UID '{self.uid}'.")
+            raise OttuInputError(f"Invalid serial UID '{self.uid}'.")
 
     def acquire(self) -> "DeviceAccessSerial":
         if not self.address:
@@ -56,7 +58,9 @@ class DeviceAccessSerial(DeviceAccess):
                 raise ValueError("A serial address or UID is required.")
             access = self.from_uid(self.uid)
             if access is None:
-                raise LookupError(f"Serial device UID '{self.uid}' was not found.")
+                raise DeviceNotFoundError(
+                    f"Serial device UID '{self.uid}' was not found."
+                )
             return access
 
         if self.uid is None:

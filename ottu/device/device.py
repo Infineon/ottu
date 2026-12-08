@@ -4,8 +4,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field
+
+from ottu.errors import OttuInputError
+from ottu.yaml_file import load_model
 
 from .access import DeviceAccess, DeviceConnection
 
@@ -108,8 +110,7 @@ class Device:
     @classmethod
     def from_file(cls, devs_file: str | Path) -> list["Device"]:
         """Load device definitions and resolve them into runtime devices."""
-        with Path(devs_file).open(encoding="utf-8") as config_file:
-            device_list = DeviceList.model_validate(yaml.safe_load(config_file))
+        device_list = load_model(DeviceList, devs_file, "device list")
         return [cls.from_definition(definition) for definition in device_list.devices]
 
     @classmethod
@@ -125,7 +126,7 @@ class Device:
     def validate_key(key: str) -> None:
         """Reject keys that are not device definition fields."""
         if key not in DeviceDefinition.model_fields:
-            raise ValueError(f"Unsupported device key '{key}'.")
+            raise OttuInputError(f"Unsupported device key '{key}'.")
 
     def get(self, key: str) -> Any:
         """Return the runtime value of a device definition key."""
