@@ -856,3 +856,30 @@ def test_finish_colors_the_summary():
         "\x1b[34m> summary :\x1b[0m all \x1b[32m1\x1b[0m test \x1b[32mpassed\x1b[0m"
         in output.getvalue()
     )
+
+
+def test_finish_prints_a_diff_for_failed_tests_with_an_expected_output(tmp_path):
+    test_file = tmp_path / "check.py"
+    (tmp_path / "check.py.exp").write_text(
+        "=== ottu begin ===\nready\nPASS\n=== ottu end ===\n"
+    )
+    test_path = TestPath(test_file, test_file, None, test_file.name)
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_device(
+                DeviceOutput(("ready\n", "FAIL\n"), DeviceOutputResult.FAIL)
+            ),
+        )
+    )
+
+    cli_output.finish()
+
+    report = output.getvalue()
+    assert "  ┌ output diff (expected → actual)" in report
+    assert "  │ -PASS\n  │ +FAIL\n  └\n" in report
+    assert "  ┌ device output" not in report
