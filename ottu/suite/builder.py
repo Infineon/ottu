@@ -12,6 +12,7 @@ from ottu.device import (
     DeviceInput,
     DeviceQuery,
 )
+from ottu.errors import InsufficientDevicesError, OttuInputError
 from ottu.test import (
     TestPath,
     TestPathContext,
@@ -100,8 +101,8 @@ class SuiteInputValidator:
         """Reject role-specific counts when no test has a role."""
         if isinstance(count_input, tuple):
             if not count_input:
-                raise ValueError("Suite role counts must not be empty.")
-            raise ValueError(
+                raise OttuInputError("Suite role counts must not be empty.")
+            raise OttuInputError(
                 f"Count for role '{count_input[0].role}' needs role-qualified tests."
             )
 
@@ -112,7 +113,7 @@ class SuiteInputValidator:
         """Reject role-qualified devices when no test has a role."""
         for device_input in device_inputs:
             if device_input.role is not None:
-                raise ValueError(
+                raise OttuInputError(
                     f"Device for role '{device_input.role}' needs role-qualified tests."
                 )
 
@@ -122,7 +123,7 @@ class SuiteInputValidator:
     ) -> None:
         """Reject role-qualified exclusions, which have no role-based meaning."""
         if any(test_input.role is not None for test_input in exclude_test_inputs):
-            raise ValueError("Excluded test inputs cannot be role-qualified.")
+            raise OttuInputError("Excluded test inputs cannot be role-qualified.")
 
 
 class SuiteRoleInputValidator:
@@ -150,14 +151,16 @@ class SuiteRoleInputValidator:
     def _require_roles_on_all_tests(test_inputs: Sequence[TestPathInput]) -> None:
         """Reject role-qualified tests mixed with tests without a role."""
         if any(test_input.role is None for test_input in test_inputs):
-            raise ValueError("Role-qualified and unqualified tests cannot be mixed.")
+            raise OttuInputError(
+                "Role-qualified and unqualified tests cannot be mixed."
+            )
 
     @staticmethod
     def _require_unique_roles(roles: Sequence[str]) -> None:
         """Reject a role that is given to more than one test."""
         for role in roles:
             if roles.count(role) > 1:
-                raise ValueError(f"Role '{role}' was provided more than once.")
+                raise OttuInputError(f"Role '{role}' was provided more than once.")
 
     @staticmethod
     def _require_one_file_per_role(
@@ -167,12 +170,12 @@ class SuiteRoleInputValidator:
         """Require every role selector to name one included file."""
         for test_input in test_inputs:
             if has_magic(test_input.test_selector):
-                raise ValueError(
+                raise OttuInputError(
                     f"Role '{test_input.role}' must reference one test file, "
                     "not a pattern."
                 )
             if not TestPathResolver.is_single_file(test_input.test_selector, context):
-                raise ValueError(
+                raise OttuInputError(
                     f"Role '{test_input.role}' must reference exactly one test file."
                 )
 
@@ -182,9 +185,9 @@ class SuiteRoleInputValidator:
     ) -> None:
         """Reject exclusions and several jobs, which role tests do not support."""
         if exclude_test_inputs:
-            raise ValueError("Exclusions are not supported for role-based tests.")
+            raise OttuInputError("Exclusions are not supported for role-based tests.")
         if jobs != 1:
-            raise ValueError("Jobs are not supported for role-based tests.")
+            raise OttuInputError("Jobs are not supported for role-based tests.")
 
     @staticmethod
     def _validate_role_counts(
@@ -195,12 +198,12 @@ class SuiteRoleInputValidator:
             count_roles = [role_count.role for role_count in count_input]
             for role in count_roles:
                 if count_roles.count(role) > 1:
-                    raise ValueError(
+                    raise OttuInputError(
                         f"Role count for '{role}' was provided more than once."
                     )
             for role_count in count_input:
                 if role_count.role not in roles:
-                    raise ValueError(f"Unknown role '{role_count.role}' in count.")
+                    raise OttuInputError(f"Unknown role '{role_count.role}' in count.")
 
     @staticmethod
     def _validate_role_devices(
@@ -210,13 +213,13 @@ class SuiteRoleInputValidator:
         qualified = [device for device in device_inputs if device.role is not None]
         if not qualified:
             if len(device_inputs) > 1:
-                raise ValueError(
+                raise OttuInputError(
                     "Several device inputs need a role to say which role each "
                     "one is for."
                 )
             return
         if len(qualified) != len(device_inputs):
-            raise ValueError(
+            raise OttuInputError(
                 "Role-qualified device inputs cannot be mixed with unqualified inputs."
             )
         device_roles = [
@@ -224,18 +227,16 @@ class SuiteRoleInputValidator:
         ]
         for role in device_roles:
             if role not in roles:
-                raise ValueError(f"Unknown role '{role}' in device input.")
+                raise OttuInputError(f"Unknown role '{role}' in device input.")
             if device_roles.count(role) > 1:
-                raise ValueError(
+                raise OttuInputError(
                     f"Device input for role '{role}' was provided more than once."
                 )
         missing = [role for role in roles if role not in device_roles]
         if missing:
-            raise ValueError(f"Missing device input for role(s): {', '.join(missing)}.")
-
-
-class InsufficientDevicesError(ValueError):
-    """Raised when too few available devices match a suite's selectors."""
+            raise OttuInputError(
+                f"Missing device input for role(s): {', '.join(missing)}."
+            )
 
 
 class SuiteDeviceResolver:
@@ -252,7 +253,7 @@ class SuiteDeviceResolver:
         """Resolve matching candidates without checking their connectivity."""
         del tests
         if not device_inputs and not available_devices:
-            raise ValueError("At least one device is required.")
+            raise OttuInputError("At least one device is required.")
 
         selectors = tuple(
             device_input.device
@@ -307,7 +308,7 @@ class SuiteDeviceResolver:
                 device_input.address,
             )
         ):
-            raise ValueError(
+            raise OttuInputError(
                 "A device identity is required when no device catalog is available."
             )
         return Device.from_input(device_input)
