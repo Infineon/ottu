@@ -667,22 +667,34 @@ def test_combine_device_inputs_applies_a_requested_device_to_every_role():
     ] == [("server", "srv", ["wifi"]), ("client", "cl1", ["wifi"])]
 
 
+VALUES = {
+    "identifier": ("first", "second", "same"),
+    "name": ("first", "second", "same"),
+    "uid": ("abc123", "def456", "abc123"),
+    "address": ("/dev/ttyUSB0", "/dev/ttyUSB1", "/dev/ttyUSB0"),
+}
+
+
 @pytest.mark.parametrize("key", ["identifier", "name", "uid", "address"])
 def test_combine_device_inputs_is_not_applicable_on_each_conflicting_key(key):
+    first, second, _ = VALUES[key]
+
     assert Plan._combine_device_inputs(
-        device_inputs(f"{key}=first"), device_inputs(f"{key}=second")
+        device_inputs(f"{key}={first}"), device_inputs(f"{key}={second}")
     ) == (False, ())
 
 
 @pytest.mark.parametrize("key", ["identifier", "name", "uid", "address"])
 def test_combine_device_inputs_accepts_equal_values_of_a_key(key):
+    *_, same = VALUES[key]
+
     applicable, combined = Plan._combine_device_inputs(
-        device_inputs(f"{key}=same"), device_inputs(f"{key}=same")
+        device_inputs(f"{key}={same}"), device_inputs(f"{key}={same}")
     )
 
     assert applicable
     (item,) = combined
-    assert getattr(item.device, key) == "same"
+    assert getattr(item.device, key) == same
 
 
 def test_combine_device_inputs_combines_different_keys_of_a_pair():

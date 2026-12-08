@@ -4,12 +4,33 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ottu.errors import OttuInputError
 from ottu.yaml_file import load_model
 
 from .access import DeviceAccess, DeviceConnection
+
+
+def _check_address(address: str | None) -> str | None:
+    """Reject an address that no transport recognizes, instead of dropping it."""
+    if address is not None:
+        access = DeviceAccess.from_value(address)
+        if access is None or access.get_address() != address:
+            raise ValueError(f"Unsupported device address '{address}'.")
+    return address
+
+
+def _check_uid(uid: str | None) -> str | None:
+    """Reject a UID that no transport recognizes, instead of dropping it."""
+    if uid is not None:
+        access = DeviceAccess.from_value(uid)
+        if access is None or access.get_uid() != uid:
+            raise ValueError(
+                f"Invalid device UID '{uid}': use the hexadecimal serial number "
+                "of the board."
+            )
+    return uid
 
 
 class DeviceDefinition(BaseModel):
@@ -24,6 +45,9 @@ class DeviceDefinition(BaseModel):
     )
     address: str | None = None
 
+    _check_uid = field_validator("uid")(_check_uid)
+    _check_address = field_validator("address")(_check_address)
+
 
 class DeviceList(BaseModel):
     """Validated contents of a version 1 device list."""
@@ -32,6 +56,19 @@ class DeviceList(BaseModel):
 
     version: Literal[1]
     devices: list[DeviceDefinition]
+
+    @model_validator(mode="after")
+    def _reject_duplicate_uids(self) -> "DeviceList":
+        """Reject two entries for the same board: only the name may repeat."""
+        names: dict[str, str] = {}
+        for device in self.devices:
+            if device.uid in names:
+                raise ValueError(
+                    f"The uid '{device.uid}' is used by both '{names[device.uid]}' "
+                    f"and '{device.name}'."
+                )
+            names[device.uid] = device.name
+        return self
 
 
 class DeviceInput(BaseModel):
@@ -50,6 +87,9 @@ class DeviceInput(BaseModel):
         default_factory=list
     )
     address: str | None = Field(default=None, min_length=1)
+
+    _check_uid = field_validator("uid")(_check_uid)
+    _check_address = field_validator("address")(_check_address)
 
 
 @dataclass(frozen=True)
