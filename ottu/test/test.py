@@ -62,7 +62,12 @@ class Test:
             self.options.output,
         )
         self._notify("connecting")
-        connection = device.connect()
+        try:
+            connection = device.connect()
+        except OSError as error:
+            return self._finish(
+                TestOutput.from_error(f"Could not open the device: {error}")
+            )
         try:
             backend_output = self._run_backend(self.backend, parser, device)
             if (
@@ -72,7 +77,12 @@ class Test:
                 output = TestOutput.from_backend(backend_output)
             elif connection is not None:
                 self._notify("executing")
-                output = TestOutput.from_device(parser.parse(connection))
+                try:
+                    output = TestOutput.from_device(parser.parse(connection))
+                except OSError as error:
+                    output = TestOutput.from_error(
+                        f"Lost the connection to the device: {error}"
+                    )
             else:
                 output = TestOutput.from_device(
                     DeviceOutput((), DeviceOutputResult.PASS)
@@ -80,6 +90,10 @@ class Test:
         finally:
             if connection is not None:
                 connection.close()
+        return self._finish(output)
+
+    def _finish(self, output: TestOutput) -> TestOutput:
+        """Report the test as done with its output, and return the output."""
         self._notify("done", output=output)
         return output
 

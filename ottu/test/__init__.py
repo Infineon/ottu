@@ -14,6 +14,7 @@ from .path import (
 from .report import (
     QueueTestReportObserver,
     QueueTestReportRelay,
+    TestErrorOutput,
     TestOutput,
     TestReport,
     TestReportNotifier,
@@ -24,6 +25,7 @@ from .report import (
 __all__ = [
     "QueueTestReportObserver",
     "QueueTestReportRelay",
+    "TestErrorOutput",
     "TestOutput",
     "TestOutputExporter",
     "TestPath",
