@@ -11,6 +11,7 @@ from ottu.backend.backend import Backend, BackendCmd, CommandRun
 from ottu.backend.builtins import BACKEND_BUILTINS
 from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import Device, DeviceInput
+from ottu.errors import OttuConfigError
 
 RUN_KWARGS = {"cwd": None, "idle_timeout": None}
 
@@ -388,6 +389,22 @@ def test_backend_expands_defines_for_any_command_that_uses_the_placeholder():
 
 def test_backend_defaults_to_the_d_define_prefix():
     assert make_backend(build="gcc").define_prefix == "-D"
+
+
+def test_backend_from_yaml_rejects_a_definition_that_is_not_a_mapping(tmp_path):
+    definition = tmp_path / "backend.yml"
+    definition.write_text("- build\n", encoding="utf-8")
+
+    with pytest.raises(OttuConfigError, match="must be a mapping of named commands"):
+        Backend.from_yaml(definition)
+
+
+def test_backend_from_yaml_rejects_an_empty_definition(tmp_path):
+    definition = tmp_path / "backend.yml"
+    definition.write_text("", encoding="utf-8")
+
+    with pytest.raises(OttuConfigError, match="at least one command"):
+        Backend.from_yaml(definition)
 
 
 def test_backend_loads_the_define_prefix_from_yaml(tmp_path):
