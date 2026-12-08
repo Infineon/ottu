@@ -13,9 +13,10 @@ from pathlib import Path
 from typing import IO, Any, ClassVar, Protocol, cast
 
 import psutil
-import yaml
 
 from ottu.config import ProjectConfig
+from ottu.errors import OttuConfigError
+from ottu.yaml_file import load_yaml
 
 from .builtins import BACKEND_BUILTINS
 from .result import BackendCmdOutput, BackendCmdResult
@@ -204,14 +205,19 @@ class Backend:
     def from_name(cls, name: str) -> "Backend":
         """Load a built-in backend by name."""
         if name not in BACKEND_BUILTINS:
-            raise ValueError(f"Unknown backend '{name}'.")
+            raise OttuConfigError(f"Unknown backend '{name}'.")
         return cls.from_mapping(BACKEND_BUILTINS[name])
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "Backend":
         """Load a backend definition from a YAML file."""
-        with Path(path).open(encoding="utf-8") as definition:
-            value = yaml.safe_load(definition) or {}
+        value = load_yaml(path, "backend definition")
+        if value is None:
+            value = {}
+        if not isinstance(value, Mapping):
+            raise OttuConfigError(
+                "The backend definition must be a mapping of named commands.", path
+            )
         return cls.from_mapping(value)
 
     @classmethod
@@ -222,10 +228,10 @@ class Backend:
             (name, item) for name, item in value.items() if name not in options
         ]
         if not command_entries:
-            raise ValueError("Backend must define at least one command.")
+            raise OttuConfigError("Backend must define at least one command.")
         define_prefix = value.get("define_prefix", "-D")
         if not isinstance(define_prefix, str):
-            raise ValueError("Backend 'define_prefix' must be a string.")
+            raise OttuConfigError("Backend 'define_prefix' must be a string.")
         default_idle_timeout = value.get("idle_timeout")
         cls._validate_idle_timeout(default_idle_timeout, "idle_timeout")
         commands = tuple(
@@ -243,11 +249,11 @@ class Backend:
     ) -> BackendCmd:
         """Parse one named command from its YAML mapping."""
         if not isinstance(value, Mapping):
-            raise ValueError(f"Backend command '{name}' must be a mapping.")
+            raise OttuConfigError(f"Backend command '{name}' must be a mapping.")
         command = cls._parse_arguments(name, value.get("command"))
         status = value.get("status", name)
         if not isinstance(status, str):
-            raise ValueError(f"Backend command '{name}' status must be a string.")
+            raise OttuConfigError(f"Backend command '{name}' status must be a string.")
         retries = value.get("retries", 1)
         cls._validate_retries(retries, f"command '{name}' retries")
         idle_timeout = value.get("idle_timeout", default_idle_timeout)
@@ -258,7 +264,7 @@ class Backend:
             or not isinstance(extra_args, Sequence)
             or any(not isinstance(argument, str) for argument in extra_args)
         ):
-            raise ValueError(
+            raise OttuConfigError(
                 f"Backend command '{name}' extra_args must be a list of strings."
             )
         return BackendCmd(
@@ -273,11 +279,11 @@ class Backend:
         elif isinstance(value, Sequence) and not isinstance(value, bytes):
             arguments = tuple(value)
         else:
-            raise ValueError(f"Backend command '{name}' must contain a command.")
+            raise OttuConfigError(f"Backend command '{name}' must contain a command.")
         if not arguments or any(
             not isinstance(argument, str) for argument in arguments
         ):
-            raise ValueError(
+            raise OttuConfigError(
                 f"Backend command '{name}' must contain a command with "
                 "string arguments."
             )
@@ -286,14 +292,14 @@ class Backend:
     @staticmethod
     def _validate_retries(value: Any, label: str) -> None:
         if type(value) is not int or value < 1:
-            raise ValueError(f"Backend '{label}' must be a positive integer.")
+            raise OttuConfigError(f"Backend '{label}' must be a positive integer.")
 
     @staticmethod
     def _validate_idle_timeout(value: Any, label: str) -> None:
         if value is not None and (
             isinstance(value, bool) or not isinstance(value, int | float) or value <= 0
         ):
-            raise ValueError(f"Backend '{label}' must be a positive number.")
+            raise OttuConfigError(f"Backend '{label}' must be a positive number.")
 
     def __iter__(self) -> Iterator[BackendCmd]:
         """Return a fresh ordered iterator for one test execution."""
