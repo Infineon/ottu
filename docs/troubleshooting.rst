@@ -56,6 +56,17 @@ No device found
 ``Unsupported serial address '...'.``
    Only ``/dev/ttyACM*``, ``/dev/ttyUSB*`` and ``COM*`` ports are supported.
 
+``Invalid device UID '...': use the hexadecimal serial number of the board.``, ``Unsupported device address '...'.``
+   A ``uid`` or an ``address`` in the device list, in ``--device`` or in the
+   ``requires`` of a plan is malformed. The error is raised when the value is read,
+   and names the field, for example ``devices.0.uid``. The ``uid`` is the serial
+   number of the board, in hexadecimal digits; a port such as ``COM3`` goes in
+   ``address``, not in ``uid``.
+
+``The uid '...' is used by both '...' and '...'.``
+   Two entries of the device list have the same ``uid``, so they describe the
+   same board. Entries may share a ``name`` but not a ``uid``.
+
 Port permission denied
 ----------------------
 
@@ -74,6 +85,22 @@ Tests are not found
 ``Test directory '...' contains no test files.``
    The directory has no files directly inside it. Name the files, or use a glob
    such as ``dir/**/*.ino``.
+
+``No tests were found in the test directories (...) with the include patterns (...).``
+   Without test arguments, ottu discovers the tests, and none matched. Check the
+   ``test_dirs`` and ``test_include_patterns`` of ``.ottu``. The text
+   ``, after the exclusions`` means that ``test_exclude_patterns`` or ``--exclude``
+   then removed every test. A run with no test never passes: it stops with this
+   error and a non-zero exit status.
+
+``No test directory exists in ...``
+   None of the test directories (``test`` and ``tests`` by default, or the
+   ``test_dirs`` of ``.ottu``) exists in the working directory or the project
+   root. Run ottu from the project, or create the directory.
+
+``Every selected test was excluded.``
+   The tests named on the command line were all removed by ``--exclude`` or by
+   ``test_exclude_patterns``.
 
 Tests that should not run are run
    Use ``test_include_patterns`` and ``test_exclude_patterns`` in ``.ottu``.

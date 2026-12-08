@@ -50,10 +50,12 @@ Device entry
        backend as ``{name}`` and ``{device}``.
    * - ``uid``
      - string, required
-     - Serial number of the USB serial interface. Hexadecimal digits.
+     - Serial number of the USB serial interface. Hexadecimal digits. It must be
+       unique in the list: two entries with the same ``uid`` are rejected.
    * - ``address``
      - string, optional
-     - Serial port: ``/dev/ttyACM*``, ``/dev/ttyUSB*`` or ``COM*``. When given,
+     - Serial port: ``/dev/ttyACM*``, ``/dev/ttyUSB*`` or ``COM*``. Any other
+       value is rejected. When given,
        the port must report the same ``uid``. When omitted, the port is found
        from the ``uid``.
    * - ``features``
