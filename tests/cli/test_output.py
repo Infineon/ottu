@@ -496,3 +496,69 @@ def test_spaced_separators_are_uncolored_but_continuous_separators_are_blue():
     cli_output._print_separator()
 
     assert output.getvalue() == "- - -\n\x1b[34m─────\x1b[0m\n"
+
+
+def test_finish_prints_the_output_of_failed_tests_only():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    passed = make_test("good.py").test_path
+    device_failed = make_test("bad.py").test_path
+    backend_failed = make_test("broken.py").test_path
+    cli_output.suite_started(
+        SuiteReport("smoke", (), (passed, device_failed, backend_failed))
+    )
+    cli_output.report_changed(
+        TestReport(
+            passed,
+            "done",
+            output=TestOutput.from_device(
+                DeviceOutput(("all fine",), DeviceOutputResult.PASS)
+            ),
+        )
+    )
+    cli_output.report_changed(
+        TestReport(
+            device_failed,
+            "done",
+            output=TestOutput.from_device(
+                DeviceOutput(("expected 1, got 2\n",), DeviceOutputResult.FAIL)
+            ),
+        )
+    )
+    cli_output.report_changed(
+        TestReport(
+            backend_failed,
+            "done",
+            output=TestOutput.from_backend(
+                BackendCmdOutput(
+                    "compile", ("[error] bad syntax",), BackendCmdResult.FAILURE, 1
+                )
+            ),
+        )
+    )
+    cli_output.finish()
+
+    report = output.getvalue()
+    assert "  failed in the device output\n  expected 1, got 2\n" in report
+    assert "  backend command exited with code 1\n  [error] bad syntax\n" in report
+    assert "all fine" not in report
+    assert report.index("expected 1, got 2") < report.index("2 failed")
+
+
+def test_finish_reports_a_timed_out_backend_command():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    test_path = make_test("check.py").test_path
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_backend(
+                BackendCmdOutput("program", (), BackendCmdResult.TIMEOUT, -9)
+            ),
+        )
+    )
+    cli_output.finish()
+
+    assert "backend command timed out" in output.getvalue()
