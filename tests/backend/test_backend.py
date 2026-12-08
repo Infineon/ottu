@@ -544,6 +544,84 @@ def test_program_step_can_be_attempted_only_once():
     assert sleeps == []
 
 
+def test_command_whose_tool_does_not_exist_fails_with_127_and_is_not_retried():
+    backend = make_backend(
+        build={"command": "missing-tool --flag", "retries": 3}, program="flash now"
+    )
+    calls = []
+    sleeps = []
+
+    def run_command(command, **kwargs):
+        calls.append(command)
+        raise FileNotFoundError(2, "No such file or directory", command[0])
+
+    outputs = run_failing(backend, run_command, sleeps)
+
+    assert outputs == [
+        BackendCmdOutput(
+            "build",
+            ("Cannot run 'missing-tool': No such file or directory.",),
+            BackendCmdResult.FAILURE,
+            BackendCmd.COMMAND_NOT_FOUND,
+        )
+    ]
+    assert BackendCmd.COMMAND_NOT_FOUND == 127
+    assert calls == [("missing-tool", "--flag")]
+    assert sleeps == []
+
+
+def test_tool_that_exits_with_127_by_itself_is_still_retried():
+    backend = make_backend(program={"command": "flash now", "retries": 2})
+    calls = []
+
+    def run_command(command, **kwargs):
+        calls.append(command)
+        return completed(command, returncode=127)
+
+    outputs = run_failing(backend, run_command)
+
+    assert [output.returncode for output in outputs] == [127]
+    assert calls == [("flash", "now")] * 2
+
+
+def test_command_that_cannot_be_executed_fails_with_126_and_is_retried():
+    backend = make_backend(program={"command": "flash now", "retries": 3})
+    attempts = []
+
+    def run_command(command, **kwargs):
+        attempts.append(command)
+        if len(attempts) < 3:
+            raise PermissionError(13, "Permission denied", command[0])
+        return completed(command)
+
+    sleeps = []
+
+    outputs = run_failing(backend, run_command, sleeps)
+
+    assert outputs == [success("program")]
+    assert len(attempts) == 3
+    assert sleeps == [BackendCmd.RETRY_DELAY_SECONDS] * 2
+
+
+def test_command_that_never_becomes_executable_reports_126():
+    backend = make_backend(program={"command": "flash now", "retries": 2})
+
+    def run_command(command, **kwargs):
+        raise PermissionError(13, "Permission denied", command[0])
+
+    outputs = run_failing(backend, run_command)
+
+    assert outputs == [
+        BackendCmdOutput(
+            "program",
+            ("Cannot run 'flash': Permission denied.",),
+            BackendCmdResult.FAILURE,
+            BackendCmd.COMMAND_NOT_EXECUTABLE,
+        )
+    ]
+    assert BackendCmd.COMMAND_NOT_EXECUTABLE == 126
+
+
 def test_build_step_is_never_retried_and_skips_programming():
     backend = make_backend(build="gcc main.c", program="flash now")
     run_command, calls = failing_run(b"syntax error\n", stage_to_fail=1)
