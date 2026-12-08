@@ -164,5 +164,9 @@ source:
   ``... output omitted ...`` marks each place where lines were left out. When no
   line looks like an error, all the lines are shown. The output of the device is
   always shown in full.
+- A test that failed against its ``<test>.exp`` file shows a unified diff
+  labelled ``output diff (expected → actual)`` instead of the device output:
+  lines starting with ``-`` are expected but missing, and lines starting with
+  ``+`` were printed but not expected. A carriage return is shown as ``\r``.
 - The complete output is always saved in the result file of the test (see
   `Result files`_).

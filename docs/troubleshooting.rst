@@ -192,5 +192,6 @@ The result is ``UNVERIFIED``
    add an expected-output file.
 
 The result is ``FAIL`` but the output looks right
-   An expected-output comparison is exact. Look at line endings (``Serial.println``
+   An expected-output comparison is exact. The failure details show the diff
+   between the expected and the actual output. Look at line endings (``Serial.println``
    sends ``\r\n``) and at the final newline.
