@@ -103,7 +103,7 @@ Console report
 
 For each suite, ottu prints:
 
-- a heading with the suite name (``Test run`` when the suite is not from a plan);
+- a heading with the suite name, only for the suites of a plan (``--plan``);
 - the devices used, numbered, with their ``name``, ``uid`` and ``address``;
 - one line per test, showing the path of the test relative to the working
   directory (without a leading ``test`` or ``tests`` directory) and its status
