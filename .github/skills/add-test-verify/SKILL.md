@@ -38,21 +38,30 @@ uv run pytest --cov-fail-under=90
 ```
 Coverage is already wired via `addopts = "--cov=ottu --cov-report=xml --cov-report=html --cov-report=term-missing"` in `pyproject.toml`. The run produces terminal coverage with a `Missing` column, `coverage.xml`, and the browsable HTML report at `htmlcov/index.html`. Total coverage must be **above 90%** — the run fails otherwise.
 
-### 5. Iterate
+### 5. Check import contracts
+Run the import linter. CI runs the same command in `.github/workflows/import-linter.yml`, with the contracts defined under `[tool.importlinter]` in `pyproject.toml`:
+```bash
+uv run lint-imports
+```
+It analyzes `ottu/` only, so it matters whenever the work added or changed an `import` in `ottu/` (new helpers, moved code). If a contract is broken, fix the dependency direction (move the code, or pass the value in) instead of importing across the boundary. Do not edit or loosen a contract without asking the user.
+
+### 6. Iterate
 Loop until the completion checks pass:
 1. Fix failures first — diagnose the actual cause, do not retry the same test unchanged.
 2. Read the `Missing` line numbers for the target module and map each to a source line.
 3. Add a test that exercises those lines; re-run.
 4. If a line is genuinely unreachable or not worth testing (defensive guard, `__main__` block), leave it and note why — do not add `# pragma: no cover` without asking the user.
+5. Re-run `uv run lint-imports` after any change to an `import` in `ottu/`.
 
 Keep iterating while total coverage is at or below 90%. Stop when coverage is above 90% and only justified-uncovered lines remain, or when coverage stops improving across two consecutive rounds — in that case report the blocker instead of lowering the threshold.
 
-### 6. Report
-Summarize: tests added (with file links), pass/fail counts, coverage before → after for the target module, the HTML report path (`htmlcov/index.html`), and any lines left uncovered with justification.
+### 7. Report
+Summarize: tests added (with file links), pass/fail counts, coverage before → after for the target module, the HTML report path (`htmlcov/index.html`), the import-linter result (`N kept, 0 broken`), and any lines left uncovered with justification.
 
 ## Completion Checks
 
 - [ ] `uv run pytest --cov-fail-under=90` exits 0
+- [ ] `uv run lint-imports` exits 0 (all contracts kept)
 - [ ] Total coverage is above 90%
 - [ ] `htmlcov/index.html` exists and contains the browsable coverage report
 - [ ] Every new/changed function in the target has at least one test per branch
