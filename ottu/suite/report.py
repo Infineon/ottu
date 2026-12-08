@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from ottu.device import Device
+from ottu.errors import warn_observer_failed
 from ottu.test import TestPath
 
 
@@ -44,9 +45,15 @@ class SuiteReportNotifier:
         )
 
     def notify(self, report: SuiteReport) -> None:
-        """Hand the suite report to each interested observer in order."""
+        """Hand the suite report to each interested observer in order.
+
+        An observer that raises is reported with a warning and skipped.
+        """
         for observer in self._observers:
-            observer.suite_started(report)
+            try:
+                observer.suite_started(report)
+            except Exception as error:
+                warn_observer_failed(observer, error)
 
 
 class SuiteSkipNotifier:
@@ -60,6 +67,12 @@ class SuiteSkipNotifier:
         )
 
     def notify(self, name: str) -> None:
-        """Notify interested observers in order."""
+        """Notify interested observers in order.
+
+        An observer that raises is reported with a warning and skipped.
+        """
         for observer in self._observers:
-            observer.suite_skipped(name)
+            try:
+                observer.suite_skipped(name)
+            except Exception as error:
+                warn_observer_failed(observer, error)

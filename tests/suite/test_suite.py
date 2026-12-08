@@ -10,6 +10,8 @@ from ottu.device import (
     DeviceAccessSerial,
 )
 from ottu.device_output import DeviceOutput, DeviceOutputResult
+from ottu.errors import OttuWarning
+from ottu.suite.report import SuiteReport, SuiteReportNotifier, SuiteSkipNotifier
 from ottu.suite.suite import (
     RoleCount,
     Suite,
@@ -863,6 +865,35 @@ def test_roled_runner_raises_when_a_process_fails(monkeypatch):
             kind=SuiteRole,
             device_pool={"server": (Device(name="server"),)},
         ).run()
+
+
+class StartAndSkipObserver:
+    def __init__(self, error=None):
+        self.error = error
+        self.events = []
+
+    def suite_started(self, report):
+        self.events.append(("started", report.name))
+        if self.error:
+            raise self.error
+
+    def suite_skipped(self, name):
+        self.events.append(("skipped", name))
+        if self.error:
+            raise self.error
+
+
+def test_suite_notifiers_warn_about_a_failing_observer_and_keep_going():
+    failing = StartAndSkipObserver(OSError("broken pipe"))
+    following = StartAndSkipObserver()
+    observers = (failing, following)
+
+    with pytest.warns(OttuWarning, match="StartAndSkipObserver failed") as warned:
+        SuiteReportNotifier(observers).notify(SuiteReport("smoke", (), ()))
+        SuiteSkipNotifier(observers).notify("smoke")
+
+    assert len(warned) == 2
+    assert following.events == [("started", "smoke"), ("skipped", "smoke")]
 
 
 def test_sequential_suite_goes_on_after_a_test_that_raises(monkeypatch):
