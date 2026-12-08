@@ -6,9 +6,27 @@ from ottu import __version__
 from ottu.cli.cmd.device import device
 from ottu.cli.cmd.run import run
 from ottu.cli.context import CliContext
+from ottu.errors import OttuError
 
 
-@click.group()
+class OttuCliError(click.ClickException):
+    """Report an ottu error as one message, using the exit code of a usage error."""
+
+    exit_code = 2
+
+
+class OttuGroup(click.Group):
+    """A command group that reports the errors of ottu without a traceback."""
+
+    def invoke(self, ctx: click.Context) -> object:
+        """Run the command, turning an ``OttuError`` into a clean CLI error."""
+        try:
+            return super().invoke(ctx)
+        except OttuError as error:
+            raise OttuCliError(str(error)) from error
+
+
+@click.group(cls=OttuGroup)
 @click.option(
     "--working-dir",
     type=click.Path(path_type=str),

@@ -50,12 +50,9 @@ def query(
     devices = Device.from_file(str(path))
     parsed_filters = [parse_device_input(value) for value in filters]
 
-    try:
-        values = DeviceQuery.select(
-            devices, key, parsed_filters, check_connected=only_connected
-        )
-    except ValueError as error:
-        raise click.UsageError(str(error)) from error
+    values = DeviceQuery.select(
+        devices, key, parsed_filters, check_connected=only_connected
+    )
 
     for value in values:
         click.echo(value if isinstance(value, str) else json.dumps(value))
