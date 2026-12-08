@@ -2,6 +2,7 @@
 
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 from rich.cells import cell_len
@@ -11,7 +12,7 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
-from ottu.backend.result import BackendCmdResult
+from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.suite.report import SuiteReport
@@ -24,6 +25,20 @@ _DIAGNOSTIC_MARKER = re.compile(
 )
 _ERROR_HIGHLIGHT = re.compile(r"\b(?:fatal )?error:", re.IGNORECASE)
 _OMITTED_MARKER = "... output omitted ..."
+_RESULT_GROUPS = {
+    TestResult.PASS: "passed",
+    TestResult.FAIL: "failed",
+    TestResult.UNVERIFIED: "unverified",
+    TestResult.ERROR: "errored",
+}
+_SUMMARY_COLORS = {
+    "passed": "green",
+    "skipped": "yellow",
+    "unverified": "yellow",
+    "incomplete": "bright_black",
+    "failed": "red",
+    "errored": "red",
+}
 
 
 class CliOutput:
@@ -38,6 +53,7 @@ class CliOutput:
         "done": "green",
         "PASS": "green",
         "FAIL": "red",
+        "ERROR": "red",
         "UNVERIFIED": "yellow",
     }
 
@@ -48,6 +64,8 @@ class CliOutput:
         self._spinners: dict[tuple[str, str | int | None], Spinner] = {}
         self._device_indexes: dict[tuple[str | None, str | None, str | None], int] = {}
         self._suite_active = False
+        self._suite_name: str | None = None
+        self._suite_outcomes: list[tuple[str, str]] = []
         self._separator_width = 0
 
     def suite_started(self, report: SuiteReport) -> None:
@@ -64,6 +82,7 @@ class CliOutput:
             for index, device in enumerate(devices, start=1)
         }
         self._suite_active = True
+        self._suite_name = report.name
         suite_line = None
         if report.name:
             suite_line = Text(f"> suite : {report.name}")
@@ -81,6 +100,7 @@ class CliOutput:
             *([suite_line.plain] if suite_line else []),
             *(line.plain for line in device_lines),
             *test_lines,
+            self._all_passed_text(len(test_paths)),
         ]
         if not devices:
             lines.append("no devices")
@@ -98,6 +118,7 @@ class CliOutput:
 
     def suite_skipped(self, name: str) -> None:
         """Print a plan suite that could not be run with the available devices."""
+        self._suite_outcomes.append((name, "skipped"))
         suite_line = Text(f"> suite : {name}   SKIP")
         suite_line.stylize("blue", 0, len("> suite :"))
         suite_line.stylize("yellow", len(suite_line.plain) - len("SKIP"))
@@ -230,30 +251,120 @@ class CliOutput:
         if not self._suite_active:
             return
 
-        results = [report.result for report in self._reports]
-        summary = [
-            f"{count} {label}"
-            for result, label in (
-                (TestResult.PASS, "passed"),
-                (TestResult.FAIL, "failed"),
-                (TestResult.UNVERIFIED, "unverified"),
-                (None, "incomplete"),
-            )
-            if (count := sum(item is result for item in results)) > 0
-        ]
-        summary_line = Text(", ".join(summary) if summary else "0 tests")
-        self._print_separator()
-        self._console.print(summary_line)
+        counts = Counter(self._result_group(report) for report in self._reports)
+        self._print_separator(spaced=True)
+        self._console.print(
+            self._summary_heading("summary", "test", counts), soft_wrap=True
+        )
         self._print_failures()
         self._print_separator()
         self._suite_active = False
+        if self._suite_name is not None:
+            self._suite_outcomes.append((self._suite_name, self._suite_group(counts)))
+
+    def plan_finished(self) -> None:
+        """Print the final report of a plan: the verdict on its suites.
+
+        The suites are listed by outcome unless every one of them passed.
+        """
+        if not self._suite_outcomes:
+            return
+
+        groups: dict[str, list[str]] = {label: [] for label in _SUMMARY_COLORS}
+        for name, group in self._suite_outcomes:
+            groups[group].append(name)
+        counts = Counter(group for _, group in self._suite_outcomes)
+        heading = self._summary_heading("plan summary", "suite", counts)
+        lines = [heading]
+        if counts["passed"] != len(self._suite_outcomes):
+            lines.extend(self._group_lines(groups))
+        self._separator_width = max(cell_len(line.plain) for line in lines)
+        self._print_separator(char="═")
+        for line in lines:
+            self._console.print(line, soft_wrap=True)
+        self._print_separator(char="═")
+        self._suite_outcomes.clear()
+
+    @staticmethod
+    def _all_passed_text(total: int) -> str:
+        """Return the widest all-passed verdict, which sizes the separators."""
+        return f"> summary : all {total} {'test' if total == 1 else 'tests'} passed"
+
+    @staticmethod
+    def _result_group(report: TestReport) -> str:
+        """Return the summary group of a test: its result, or incomplete."""
+        result = report.result
+        return "incomplete" if result is None else _RESULT_GROUPS[result]
+
+    @staticmethod
+    def _suite_group(counts: Counter[str]) -> str:
+        """Return the outcome of a suite from the groups of its tests.
+
+        A suite passes only if all its tests do; one without tests verified
+        nothing.
+        """
+        if not counts:
+            return "unverified"
+        for group in ("failed", "errored", "incomplete", "unverified"):
+            if counts[group]:
+                return group
+        return "passed"
+
+    @staticmethod
+    def _summary_heading(label: str, noun: str, counts: Counter[str]) -> Text:
+        """Format the verdict on the tests of a suite or the suites of a plan."""
+        total = sum(counts.values())
+        passed = counts["passed"]
+        heading = Text(f"> {label} : ")
+        heading.stylize("blue", 0, len(f"> {label} :"))
+        if total == 0:
+            heading.append(f"no {noun}s")
+            return heading
+
+        noun = noun if total == 1 else f"{noun}s"
+        if passed == total:
+            heading.append("all ")
+            heading.append(str(passed), style="green")
+            heading.append(f" {noun} ")
+            heading.append("passed", style="green")
+        elif passed > 0:
+            heading.append("only ")
+            heading.append(str(passed), style="green")
+            heading.append(" out of ")
+            heading.append(str(total), style="blue")
+            heading.append(f" {noun} passed")
+        elif counts["failed"] == total or counts["errored"] == total:
+            verdict = "failed" if counts["failed"] == total else "errored"
+            heading.append("all ")
+            heading.append(str(total), style="red")
+            heading.append(f" {noun} ")
+            heading.append(verdict, style="red")
+        else:
+            heading.append("none of the ")
+            heading.append(str(total), style="blue")
+            heading.append(f" {noun} passed")
+        return heading
+
+    @staticmethod
+    def _group_lines(groups: dict[str, list[str]]) -> list[Text]:
+        """Format one line of names for each non-empty group."""
+        width = max(map(len, groups))
+        return [
+            Text(
+                f" - {label:<{width}} : {', '.join(names)}",
+                style=_SUMMARY_COLORS[label],
+            )
+            for label, names in groups.items()
+            if names
+        ]
 
     def _print_failures(self) -> None:
-        """Print the captured output of every failed test of the suite."""
+        """Print the captured output of every failed or errored test of the suite."""
         failures = [
             (report, report.output)
             for report in self._reports
-            if report.output is not None and report.result is TestResult.FAIL
+            if report.output is not None
+            and report.result in (TestResult.FAIL, TestResult.ERROR)
         ]
         if not failures:
             return
@@ -294,7 +405,7 @@ class CliOutput:
     @staticmethod
     def _diagnostic_lines(output: TestOutput) -> tuple[str, ...]:
         """Select backend error lines and nearby context from captured output."""
-        if isinstance(output.source, DeviceOutput) or not output.lines:
+        if not isinstance(output.source, BackendCmdOutput) or not output.lines:
             return output.lines
 
         matches = [
@@ -330,6 +441,8 @@ class CliOutput:
         source = output.source
         if isinstance(source, DeviceOutput):
             return "device output"
+        if not isinstance(source, BackendCmdOutput):
+            return "error"
         if source.result is BackendCmdResult.TIMEOUT:
             return f"{source.name} output (timed out)"
         return f"{source.name} output"
@@ -337,11 +450,11 @@ class CliOutput:
     def _print_line(self, line: Text) -> None:
         self._console.print(line, soft_wrap=True)
 
-    def _print_separator(self, *, spaced: bool = False) -> None:
+    def _print_separator(self, *, spaced: bool = False, char: str = "─") -> None:
         if spaced:
             line = ("- " * ((self._separator_width + 1) // 2))[: self._separator_width]
         else:
-            line = "─" * self._separator_width
+            line = char * self._separator_width
         separator = Text(line)
         if not spaced:
             separator.stylize("blue")

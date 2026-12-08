@@ -57,8 +57,8 @@ def test_test_report_prints_the_backend_command_that_failed(capsys):
 
     CliOutput.report(report)
 
-    assert "FAIL (flash)" in capsys.readouterr().out
-    assert CliOutput._status_color("FAIL (flash)") == "red"
+    assert "ERROR (flash)" in capsys.readouterr().out
+    assert CliOutput._status_color("ERROR (flash)") == "red"
 
 
 def test_test_report_prints_the_custom_status_of_a_running_backend_command(capsys):
@@ -323,7 +323,7 @@ def test_progress_does_not_leave_blank_line_before_separator():
     progress.finish()
 
     rendered = output.getvalue()
-    assert "\x1b[0m  \n\x1b[?25h\x1b[34m─" in rendered
+    assert "\x1b[0m  \n\x1b[?25h- - -" in rendered
     assert "\n\n" not in rendered
 
 
@@ -423,7 +423,7 @@ def test_report_devices_indexes_test_and_omits_device_from_result():
     assert report.index("> suite : smoke") < report.index("> device [1]")
     assert report.index("> device [1]") < report.index("  name    : board")
     assert report.index("  address : /dev/ttyUSB0") < report.index("[1] check.py")
-    assert report.index("[1] check.py") < report.index("1 passed")
+    assert report.index("[1] check.py") < report.index("all 1 test passed")
     assert "> device [2]\n  name    : board-2\n  uid     : abcdef\n" in report
     assert "  address : /dev/ttyUSB1" in report
     device_details = [
@@ -454,10 +454,12 @@ def test_report_devices_indexes_test_and_omits_device_from_result():
     ]
     assert "-" in separators[2]
     assert set(separators[2]).issubset({"-", " "})
-    assert set(separators[3]) == {"─"}
+    assert set(separators[3]).issubset({"-", " "})
     assert set(separators[-1]) == {"─"}
     assert (
-        separator_line_indices[3] < lines.index("1 passed") < separator_line_indices[4]
+        separator_line_indices[3]
+        < lines.index("> summary : all 1 test passed")
+        < separator_line_indices[4]
     )
     assert all(len(line) <= max(map(len, content_lines)) for line in separators)
     assert max(map(len, separators)) == max(map(len, content_lines))
@@ -465,7 +467,7 @@ def test_report_devices_indexes_test_and_omits_device_from_result():
     assert "PASS" in test_result_line
     assert "[1] check.py [1]" not in test_result_line
     assert "/dev/ttyUSB0" not in test_result_line
-    assert "1 passed" in report
+    assert "> summary : all 1 test passed" in report
 
 
 def test_suite_started_has_no_heading_for_an_unnamed_suite():
@@ -558,13 +560,15 @@ def test_finish_prints_the_output_of_failed_tests_only():
     assert "backend command exited" not in report
     assert "failed in the device output" not in report
     assert "all fine" not in report
-    assert report.index("2 failed") < report.index("expected 1, got 2")
+    assert report.index("> summary : only 1 out of 3 tests passed") < report.index(
+        "expected 1, got 2"
+    )
     lines = report.splitlines()
     summary_index = next(
-        index for index, line in enumerate(lines) if "2 failed" in line
+        index for index, line in enumerate(lines) if "only 1 out of 3 tests" in line
     )
     failure_heading_index = lines.index("> failure details:")
-    assert set(lines[summary_index - 1]) == {"─"}
+    assert set(lines[summary_index - 1]).issubset({"-", " "})
     assert set(lines[summary_index + 1]) == {"─"}
     assert summary_index + 2 == failure_heading_index
     assert "-" in lines[failure_heading_index + 1]
@@ -598,7 +602,7 @@ def test_finish_prints_one_closing_separator_when_nothing_failed():
     lines = output.getvalue().splitlines()
     assert "failure details" not in output.getvalue()
     assert lines[-1] == "─" * len(lines[-1])
-    assert lines[-2] == "1 passed"
+    assert lines[-2] == "> summary : all 1 test passed"
 
 
 def test_finish_shows_backend_diagnostics_with_context_only():
@@ -720,3 +724,121 @@ def test_finish_reports_a_timed_out_backend_command():
     cli_output.finish()
 
     assert "  ┌ program output (timed out)\n  └\n" in output.getvalue()
+
+
+def test_finish_reports_an_errored_test_with_its_message():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    test_path = make_test("check.py").test_path
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_error("Could not open the device: port busy"),
+        )
+    )
+    cli_output.finish()
+
+    report = output.getvalue()
+    assert "> summary : all 1 test errored" in report
+    assert "check.py  ERROR" in report
+    assert "  ┌ error\n  │ Could not open the device: port busy\n  └\n" in report
+
+
+def test_finish_summary_does_not_list_the_tests_by_group():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    reports = [
+        make_report("a.py", TestResult.PASS),
+        make_report("b.py", TestResult.UNVERIFIED),
+        make_report("c.py", TestResult.FAIL),
+    ]
+    cli_output.suite_started(
+        SuiteReport("smoke", (), tuple(report.test_path for report in reports))
+    )
+    for report in reports:
+        cli_output.report_changed(report)
+    cli_output.finish()
+
+    report = output.getvalue()
+    assert "> summary : only 1 out of 3 tests passed" in report
+    assert " - passed" not in report
+    assert " - failed" not in report
+
+
+def run_suite(cli_output, name, results):
+    reports = [
+        make_report(f"{name}{index}.py", result) for index, result in enumerate(results)
+    ]
+    cli_output.suite_started(
+        SuiteReport(name, (), tuple(report.test_path for report in reports))
+    )
+    for report in reports:
+        cli_output.report_changed(report)
+    cli_output.finish()
+
+
+def test_plan_finished_lists_the_suites_by_outcome():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    run_suite(cli_output, "good", [TestResult.PASS, TestResult.PASS])
+    run_suite(cli_output, "loose", [TestResult.PASS, TestResult.UNVERIFIED])
+    run_suite(cli_output, "bad", [TestResult.PASS, TestResult.FAIL])
+    run_suite(cli_output, "broken", [TestResult.ERROR])
+    cli_output.suite_skipped("nodevice")
+    output.truncate(0)
+    output.seek(0)
+
+    cli_output.plan_finished()
+
+    lines = output.getvalue().splitlines()
+    assert lines[1:] == [
+        "> plan summary : only 1 out of 5 suites passed",
+        " - passed     : good",
+        " - skipped    : nodevice",
+        " - unverified : loose",
+        " - failed     : bad",
+        " - errored    : broken",
+        lines[0],
+    ]
+    assert set(lines[0]) == {"═"}
+    assert len(lines[0]) == max(map(len, lines[1:-1]))
+
+
+def test_plan_finished_does_not_list_the_suites_when_all_passed():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    run_suite(cli_output, "first", [TestResult.PASS])
+    run_suite(cli_output, "second", [TestResult.PASS])
+    output.truncate(0)
+    output.seek(0)
+
+    cli_output.plan_finished()
+
+    assert "> plan summary : all 2 suites passed" in output.getvalue()
+    assert " - passed" not in output.getvalue()
+
+
+def test_plan_finished_prints_nothing_without_suites():
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+
+    cli_output.plan_finished()
+
+    assert output.getvalue() == ""
+
+
+def test_finish_colors_the_summary():
+    output = StringIO()
+    console = Console(file=output, force_terminal=True, color_system="standard")
+    cli_output = CliOutput(console=console)
+    report = make_report("a.py", TestResult.PASS)
+    cli_output.suite_started(SuiteReport("smoke", (), (report.test_path,)))
+    cli_output.report_changed(report)
+    cli_output.finish()
+
+    assert (
+        "\x1b[34m> summary :\x1b[0m all \x1b[32m1\x1b[0m test \x1b[32mpassed\x1b[0m"
+        in output.getvalue()
+    )

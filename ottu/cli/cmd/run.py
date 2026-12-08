@@ -120,3 +120,5 @@ def run(
             cli_output.finish()
     finally:
         cli_output.finish()
+    if plan is not None:
+        cli_output.plan_finished()
