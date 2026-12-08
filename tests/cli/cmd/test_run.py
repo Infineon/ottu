@@ -90,6 +90,28 @@ def test_run_reports_an_invalid_project_file_without_a_traceback(project):
     assert str(root / ".ottu") in result.output
 
 
+def test_run_rejects_an_unknown_placeholder_before_any_test_runs(project):
+    root, _ = project
+    (root / "tests").mkdir()
+    (root / "tests" / "a.py").touch()
+    (root / "backend.yml").write_text(
+        "build:\n  command: echo {nme}\n", encoding="utf-8"
+    )
+    (root / ".ottu").write_text(
+        "version: 1\ntest_dirs: [tests]\nbackend: backend.yml\n", encoding="utf-8"
+    )
+
+    result = CliRunner().invoke(
+        cli, ["--working-dir", str(root), "run", "--device", "board-1"]
+    )
+
+    assert result.exit_code == 2
+    assert "Error: Backend command 'build': unknown placeholder '{nme}'" in (
+        result.output
+    )
+    assert "a.py" not in result.output
+
+
 def test_run_without_tests_requires_device(project):
     root, _ = project
     result = CliRunner().invoke(cli, ["--working-dir", str(root), "run"])

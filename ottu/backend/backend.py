@@ -2,7 +2,9 @@
 
 import os
 import queue
+import re
 import shlex
+import string
 import subprocess
 import threading
 import time
@@ -20,6 +22,9 @@ from ottu.yaml_file import load_yaml
 
 from .builtins import BACKEND_BUILTINS
 from .result import BackendCmdOutput, BackendCmdResult
+
+PLACEHOLDERS = ("test_path", "name", "device", "address", "defines")
+COMMAND_SETTINGS = ("command", "status", "retries", "idle_timeout", "extra_args")
 
 
 class BackendDevice(Protocol):
@@ -124,6 +129,43 @@ class BackendCmd:
     def __post_init__(self) -> None:
         if self.retries < 1:
             raise ValueError("Backend command retries must be at least 1.")
+        for argument in (*self.command, *self.extra_args):
+            try:
+                self._check_placeholders(argument)
+            except ValueError as error:
+                raise OttuConfigError(
+                    f"Backend command '{self.name}': {error} (in {argument!r})."
+                ) from error
+
+    @classmethod
+    def _check_placeholders(cls, template: str) -> None:
+        """Reject a template that cannot be rendered with the known placeholders.
+
+        A placeholder that is known but that the device lacks, such as
+        ``{address}``, is valid here: it depends on the device, so it is only
+        found when the command runs.
+        """
+        known = ", ".join(f"{{{name}}}" for name in PLACEHOLDERS)
+        for _, field, spec, conversion in string.Formatter().parse(template):
+            if field is None:
+                continue
+            base = re.split(r"[.\[]", field, maxsplit=1)[0]
+            if base == "" or base.isdigit():
+                raise ValueError(
+                    f"positional placeholder '{{{field}}}' is not supported, "
+                    f"use a name: {known}"
+                )
+            if base != field:
+                raise ValueError(
+                    f"placeholder '{{{field}}}' is not supported, "
+                    "attributes and indexes cannot be used"
+                )
+            if base not in PLACEHOLDERS:
+                raise ValueError(f"unknown placeholder '{{{base}}}', use {known}")
+            if conversion not in (None, "r", "s", "a"):
+                raise ValueError(f"unknown conversion '!{conversion}' in '{{{field}}}'")
+            if spec:
+                cls._check_placeholders(spec)
 
     def run(
         self,
@@ -141,12 +183,24 @@ class BackendCmd:
         variables = device.backend_variables()
         variables.setdefault("device", "")
         variables["test_path"] = str(test_path)
-        command = self._render(
-            (*self.command, *self.extra_args, *extra_args),
-            variables,
-            defines,
-            define_prefix,
-        )
+        try:
+            command = self._render(
+                (*self.command, *self.extra_args, *extra_args),
+                variables,
+                defines,
+                define_prefix,
+            )
+        except KeyError as error:
+            # Only a placeholder that the device does not provide gets here.
+            return BackendCmdOutput(
+                self.name,
+                (
+                    f"No value for the placeholder {{{error.args[0]}}}: "
+                    "the device does not provide it.",
+                ),
+                BackendCmdResult.FAILURE,
+                self.COMMAND_NOT_EXECUTABLE,
+            )
         try:
             for _ in range(self.retries - 1):
                 output = self._attempt(command, working_dir, run_command)
@@ -281,6 +335,13 @@ class Backend:
         """Parse one named command from its YAML mapping."""
         if not isinstance(value, Mapping):
             raise OttuConfigError(f"Backend command '{name}' must be a mapping.")
+        unknown = sorted(str(key) for key in value if key not in COMMAND_SETTINGS)
+        if unknown:
+            raise OttuConfigError(
+                f"Backend command '{name}' has unknown setting(s): "
+                f"{', '.join(unknown)}. Known settings are: "
+                f"{', '.join(COMMAND_SETTINGS)}."
+            )
         command = cls._parse_arguments(name, value.get("command"))
         status = value.get("status", name)
         if not isinstance(status, str):
@@ -306,7 +367,13 @@ class Backend:
     def _parse_arguments(name: str, value: Any) -> tuple[str, ...]:
         """Parse a command or argument list from YAML."""
         if isinstance(value, str):
-            arguments = tuple(shlex.split(value))
+            try:
+                arguments = tuple(shlex.split(value))
+            except ValueError as error:
+                raise OttuConfigError(
+                    f"Backend command '{name}' is not a valid command line "
+                    f"({error}): {value!r}."
+                ) from error
         elif isinstance(value, Sequence) and not isinstance(value, bytes):
             arguments = tuple(value)
         else:
