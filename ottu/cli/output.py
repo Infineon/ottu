@@ -51,8 +51,10 @@ class CliOutput:
         self._separator_width = 0
 
     def suite_started(self, report: SuiteReport) -> None:
-        """Start a suite report with its devices and fresh test results."""
-        name = report.name or "Test run"
+        """Start a suite report with its devices and fresh test results.
+
+        Only a named suite, such as one of a plan, gets a heading.
+        """
         devices = report.devices
         test_paths = report.test_paths
         self._reports.clear()
@@ -62,8 +64,10 @@ class CliOutput:
             for index, device in enumerate(devices, start=1)
         }
         self._suite_active = True
-        suite_line = Text(f"> suite : {name}")
-        suite_line.stylize("blue", 0, len("> suite :"))
+        suite_line = None
+        if report.name:
+            suite_line = Text(f"> suite : {report.name}")
+            suite_line.stylize("blue", 0, len("> suite :"))
         device_lines = tuple(
             line
             for index, device in enumerate(devices, start=1)
@@ -74,7 +78,7 @@ class CliOutput:
             for path in test_paths
         )
         lines = [
-            suite_line.plain,
+            *([suite_line.plain] if suite_line else []),
             *(line.plain for line in device_lines),
             *test_lines,
         ]
@@ -83,8 +87,9 @@ class CliOutput:
         self._separator_width = max(cell_len(line) for line in lines)
 
         self._print_separator()
-        self._console.print(suite_line)
-        self._print_separator()
+        if suite_line:
+            self._console.print(suite_line)
+            self._print_separator()
         for line in device_lines:
             self._print_line(line)
         if not devices:
