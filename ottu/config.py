@@ -3,8 +3,9 @@
 from pathlib import Path
 from typing import Any, Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ottu.yaml_file import load_model
 
 
 class ProjectConfig(BaseModel):
@@ -34,8 +35,7 @@ class ProjectConfig(BaseModel):
     @classmethod
     def from_file(cls, path: str | Path) -> "ProjectConfig":
         """Load and validate a ``.ottu`` file."""
-        with Path(path).open(encoding="utf-8") as config_file:
-            return cls.model_validate(yaml.safe_load(config_file))
+        return load_model(cls, path, "project configuration")
 
     @classmethod
     def from_project_root(cls, project_root: str | Path | None) -> "ProjectConfig":

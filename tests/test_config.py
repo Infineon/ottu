@@ -2,6 +2,7 @@
 
 import pytest
 from ottu.config import ProjectConfig
+from ottu.errors import OttuConfigError
 from pydantic import ValidationError
 
 
@@ -131,10 +132,8 @@ def test_project_config_rejects_an_empty_file(tmp_path):
     path = tmp_path / ".ottu"
     path.write_text("", encoding="utf-8")
 
-    with pytest.raises(ValidationError) as error:
+    with pytest.raises(OttuConfigError, match="Input should be a valid dictionary"):
         ProjectConfig.from_file(path)
-
-    assert any(item["type"] == "model_type" for item in error.value.errors())
 
 
 def test_project_config_accepts_missing_test_directory(tmp_path):
