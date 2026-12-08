@@ -108,6 +108,40 @@ For each suite, ottu prints:
 - one line per test, showing the path of the test relative to the working
   directory (without a leading ``test`` or ``tests`` directory) and its status
   or result;
-- a summary line.
+- a summary line;
+- when a test failed, a ``> failure details:`` section, described below.
 
 Each test line starts with the number of its device, such as ``[2]``.
+
+Failure details
+~~~~~~~~~~~~~~~
+
+After the summary, ottu prints for each failed test its line (the path of the
+test and the result, for example ``FAIL (build)``) followed by the output that
+decided the result, in a block quoted with a ``│`` margin and labelled with its
+source:
+
+.. code-block:: text
+
+   > failure details:
+   - - - - - - - - - - - - - - - - - - - - - -
+   server/server.ino  FAIL (build)
+     ┌ build output
+     │ server.ino:6:5: error: 'asdf' was not declared in this scope
+     │       6 |     asdf
+     │         |     ^~~~
+     │ ... output omitted ...
+     │ Error during build: exit status 1
+     └
+
+- The label is the name of the backend command that failed (``build output``,
+  ``program output``), or ``device output`` when the test ran on the device. A
+  backend command that was killed after ``idle_timeout`` is labelled
+  ``(timed out)``, for example ``program output (timed out)``.
+- The output of a failed backend command is shortened to the lines that mention
+  an error or a failure, with the line before and the two lines after each of them.
+  ``... output omitted ...`` marks each place where lines were left out. When no
+  line looks like an error, all the lines are shown. The output of the device is
+  always shown in full.
+- The complete output is always saved in the result file of the test (see
+  `Result files`_).
