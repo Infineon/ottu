@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
 
 from ottu.backend.backend import Backend
-from ottu.backend.result import BackendCmdResult
+from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import Device
 from ottu.device_output import (
     DeviceOutput,
     DeviceOutputOpts,
+    DeviceOutputParser,
     DeviceOutputParserFactory,
     DeviceOutputResult,
 )
@@ -48,8 +49,8 @@ class Test:
     def __post_init__(self) -> None:
         self.notifier = TestReportNotifier(self.observers)
 
-    def run(self) -> TestReport:
-        """Run one resolved test and return its report."""
+    def run(self) -> TestOutput:
+        """Run one resolved test, report it as done, and return its output."""
         if self.backend is None:
             raise ValueError("Test backend is required.")
         device = self.device
@@ -62,28 +63,45 @@ class Test:
         )
         self._notify("connecting")
         connection = device.connect()
-        output: TestOutput | None = None
         try:
-            for command in self.backend:
-                self._notify(command.status)
-                command_output = command.run(
-                    self.test_path.absolute_path,
-                    device,
-                    defines=parser.opts.target_build_args(),
-                    define_prefix=self.backend.define_prefix,
-                )
-                if command_output.result is not BackendCmdResult.SUCCESS:
-                    output = TestOutput.from_backend(command_output)
-                    break
-            if output is None and connection is not None:
+            backend_output = self._run_backend(self.backend, parser, device)
+            if (
+                backend_output is not None
+                and backend_output.result is not BackendCmdResult.SUCCESS
+            ):
+                output = TestOutput.from_backend(backend_output)
+            elif connection is not None:
                 self._notify("executing")
                 output = TestOutput.from_device(parser.parse(connection))
+            else:
+                output = TestOutput.from_device(
+                    DeviceOutput((), DeviceOutputResult.PASS)
+                )
         finally:
             if connection is not None:
                 connection.close()
-        if output is None:
-            output = TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
-        return self._notify("done", output=output)
+        self._notify("done", output=output)
+        return output
+
+    def _run_backend(
+        self,
+        backend: Backend,
+        parser: DeviceOutputParser,
+        device: Device,
+    ) -> BackendCmdOutput | None:
+        """Run backend commands until one fails; return the last output, if any."""
+        command_output = None
+        for command in backend:
+            self._notify(command.status)
+            command_output = command.run(
+                self.test_path.absolute_path,
+                device,
+                defines=parser.opts.target_build_args(),
+                define_prefix=backend.define_prefix,
+            )
+            if command_output.result is not BackendCmdResult.SUCCESS:
+                break
+        return command_output
 
     def _notify(
         self,

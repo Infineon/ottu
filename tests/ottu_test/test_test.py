@@ -129,19 +129,17 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
 
     monkeypatch.setattr(DeviceOutputParser, "parse", Output().parse)
 
-    report = Test(
+    output = Test(
         test_path,
         device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
         backend=backend,
     ).run()
 
-    assert report.status == "done"
-    assert report.result is TestResult.FAIL
-    assert not report.passed
-    assert report.output == TestOutput.from_device(
+    assert output.result is TestResult.FAIL
+    assert output == TestOutput.from_device(
         DeviceOutput(("FAIL",), DeviceOutputResult.FAIL)
     )
-    assert report.output.failed_command is None
+    assert output.failed_command is None
 
 
 def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
@@ -202,7 +200,7 @@ def test_test_run_reports_command_status_and_stops_after_failure(
         )
 
     monkeypatch.setattr(BackendCmd, "run", run_command)
-    report = Test(
+    output = Test(
         test_path,
         device=Device(),
         backend=backend,
@@ -215,11 +213,11 @@ def test_test_run_reports_command_status_and_stops_after_failure(
         "Compiling test",
         "done",
     ]
-    assert report.result is TestResult.FAIL
-    assert report.output == TestOutput.from_backend(
+    assert output.result is TestResult.FAIL
+    assert output == TestOutput.from_backend(
         BackendCmdOutput("compile", ("compiler error",), result, 1)
     )
-    assert report.output.failed_command == "compile"
+    assert output.failed_command == "compile"
 
 
 def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
@@ -252,7 +250,7 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
         successful_backend_command,
     )
 
-    report = Test(
+    output = Test(
         test_path,
         device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
         backend=backend,
@@ -261,10 +259,10 @@ def test_test_run_reads_output_after_backend(monkeypatch, tmp_path):
 
     assert len(events) == 1
     assert events[0] is not None
-    assert report.output == TestOutput.from_device(
+    assert output == TestOutput.from_device(
         DeviceOutput(("PASS",), DeviceOutputResult.PASS)
     )
-    assert report.result is TestResult.PASS
+    assert output.result is TestResult.PASS
     assert statuses == ["connecting", "program", "executing", "done"]
 
 
@@ -295,13 +293,13 @@ def test_test_run_uses_expected_output_file(monkeypatch, tmp_path):
         successful_backend_command,
     )
 
-    report = Test(
+    output = Test(
         test_path,
         device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
         backend=backend,
     ).run()
 
-    assert report.output == TestOutput.from_device(
+    assert output == TestOutput.from_device(
         DeviceOutput(("ready\n", "PASS\n"), DeviceOutputResult.PASS)
     )
 
@@ -341,15 +339,14 @@ def test_test_run_detects_unity_output_without_expected_file(
         successful_backend_command,
     )
 
-    report = Test(
+    output = Test(
         test_path,
         options=TestOpts(output=DeviceOutputOpts(idle_timeout=0)),
         device=Device.from_input(DeviceInput(address="/dev/ttyUSB0")),
         backend=backend,
     ).run()
 
-    assert report.status == "done"
-    assert report.result is result
+    assert output.result is result
 
 
 def test_test_run_without_connection_passes(monkeypatch, tmp_path):
@@ -362,12 +359,10 @@ def test_test_run_without_connection_passes(monkeypatch, tmp_path):
         successful_backend_command,
     )
 
-    report = Test(test_path, device=Device(), backend=backend).run()
+    output = Test(test_path, device=Device(), backend=backend).run()
 
-    assert report.output == TestOutput.from_device(
-        DeviceOutput((), DeviceOutputResult.PASS)
-    )
-    assert report.result is TestResult.PASS
+    assert output == TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
+    assert output.result is TestResult.PASS
 
 
 def test_test_run_parses_with_the_tests_own_output_options(monkeypatch, tmp_path):

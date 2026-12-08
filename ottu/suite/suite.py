@@ -143,7 +143,8 @@ class Suite(ABC):
         """Run one test, publishing its report through the observer if given."""
         if observer is not None:
             test = replace(test, observers=(observer,))
-        return test.run()
+        output = test.run()
+        return TestReport(test.test_path, "done", device=test.device, output=output)
 
     def _run_concurrently(
         self,
