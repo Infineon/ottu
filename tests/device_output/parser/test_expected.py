@@ -122,3 +122,26 @@ def test_expected_file_for_is_the_sibling_exp_file(tmp_path):
 
 def test_expected_file_for_is_none_without_an_exp_file(tmp_path):
     assert DeviceOutputParserExpected.expected_file_for(tmp_path / "check.py") is None
+
+
+def test_expected_output_diff_shows_changed_lines():
+    diff = DeviceOutputParserExpected.diff(("ready\n", "PASS\n"), ("ready\n", "FAIL\n"))
+
+    assert diff == (
+        "--- expected",
+        "+++ actual",
+        "@@ -1,2 +1,2 @@",
+        " ready",
+        "-PASS",
+        "+FAIL",
+    )
+
+
+def test_expected_output_diff_keeps_carriage_returns_visible():
+    diff = DeviceOutputParserExpected.diff(("ready\r\n",), ("ready\n",))
+
+    assert diff[-2:] == ("-ready\\r", "+ready")
+
+
+def test_expected_output_diff_is_empty_for_equal_output():
+    assert DeviceOutputParserExpected.diff(("ready\n",), ("ready\n",)) == ()
