@@ -74,9 +74,96 @@ backend: debug
 
 
 def test_run_without_project_marker_requires_device(tmp_path):
+    add_test(tmp_path)
     result = CliRunner().invoke(cli, ["--working-dir", str(tmp_path), "run"])
     assert result.exit_code == 2
     assert "Error: At least one device is required." in result.output
+
+
+def test_run_without_any_test_fails_instead_of_passing(project):
+    root, _ = project
+    (root / "tests").mkdir()
+
+    result = CliRunner().invoke(
+        cli, ["--working-dir", str(root), "run", "--device", "board-1"]
+    )
+
+    assert result.exit_code == 2
+    assert (
+        "Error: No tests were found in the test directories (tests) with the "
+        "include patterns (**/*)." in result.output
+    )
+    assert "no tests" not in result.output
+
+
+def test_run_without_a_test_directory_names_where_it_looked(project):
+    root, nested = project
+
+    in_root = CliRunner().invoke(
+        cli, ["--working-dir", str(root), "run", "--device", "board-1"]
+    )
+    in_subdirectory = CliRunner().invoke(
+        cli, ["--working-dir", str(nested), "run", "--device", "board-1"]
+    )
+
+    assert in_root.exit_code == 2
+    assert f"Error: No test directory exists in {root}.\n" in in_root.output
+    assert in_subdirectory.exit_code == 2
+    assert (
+        f"Error: No test directory exists in {nested}, {root}.\n"
+        in in_subdirectory.output
+    )
+
+
+def test_run_says_when_the_exclusions_removed_every_test(project):
+    root, _ = project
+    add_test(root)
+    (root / ".ottu").write_text(
+        "version: 1\ntest_dirs: [tests]\ntest_exclude_patterns: ['**/*.py']\n"
+        "backend: debug\n",
+        encoding="utf-8",
+    )
+
+    result = CliRunner().invoke(
+        cli, ["--working-dir", str(root), "run", "--device", "board-1"]
+    )
+
+    assert result.exit_code == 2
+    assert "with the include patterns (**/*), after the exclusions." in result.output
+
+
+def test_run_says_when_every_selected_test_was_excluded(project):
+    root, _ = project
+    add_test(root)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "--working-dir",
+            str(root),
+            "run",
+            "check.py",
+            "--exclude",
+            "check.py",
+            "--device",
+            "board-1",
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert "Error: Every selected test was excluded." in result.output
+
+
+def test_run_names_the_plan_suite_that_has_no_tests(project):
+    root, _ = project
+    (root / "tests").mkdir()
+    plan = root / "plan.yml"
+    plan.write_text("version: 1\nsuites:\n  - name: smoke\n", encoding="utf-8")
+
+    result = run_plan(root, plan, "--device", "board-1")
+
+    assert result.exit_code == 2
+    assert "Error: Suite 'smoke': No tests were found" in result.output
 
 
 def test_run_reports_an_invalid_project_file_without_a_traceback(project):
@@ -112,8 +199,9 @@ def test_run_rejects_an_unknown_placeholder_before_any_test_runs(project):
     assert "a.py" not in result.output
 
 
-def test_run_without_tests_requires_device(project):
+def test_run_without_a_device_requires_one(project):
     root, _ = project
+    add_test(root)
     result = CliRunner().invoke(cli, ["--working-dir", str(root), "run"])
     assert result.exit_code == 2
     assert "Error: At least one device is required." in result.output
@@ -939,6 +1027,12 @@ def build(tests, context, exclude_tests=(), count=None, devices=(), **arguments)
     return SuiteBuilder.build(context, suite_input, **arguments)
 
 
+def add_test(root):
+    """Give a project one discoverable test, so that a suite is not empty."""
+    (root / "tests").mkdir(exist_ok=True)
+    (root / "tests" / "check.py").touch()
+
+
 def suite_device_input(role=None, **values):
     """Create a suite device selector from its role and device fields."""
     return SuiteDeviceInput(role=role, device=DeviceInput(**values))
@@ -1028,6 +1122,7 @@ def test_build_suite_takes_typed_exclusions(tmp_path):
 
 def test_build_suite_accepts_valid_test_arguments(tmp_path):
     (tmp_path / "server.py").touch()
+    add_test(tmp_path)
     context = TestPathContext(working_dir=tmp_path)
 
     for tests in (["server.py", "*.py"], ["server=server.py"], []):
@@ -1078,6 +1173,7 @@ def test_build_suite_rejects_an_unknown_exclude_test(tmp_path):
 
 @pytest.mark.parametrize("count", [None, "2"])
 def test_build_suite_accepts_a_valid_count(tmp_path, count):
+    add_test(tmp_path)
     context = TestPathContext(working_dir=tmp_path)
 
     devices = ["board-1"] if count is None else ["board-1", "board-2"]
@@ -1095,12 +1191,14 @@ def test_build_suite_rejects_an_invalid_count(tmp_path, count):
     [["board-1"], ["name=a"]],
 )
 def test_build_suite_accepts_valid_devices(tmp_path, devices):
+    add_test(tmp_path)
     context = TestPathContext(working_dir=tmp_path)
 
     assert isinstance(build([], context, devices=devices), Suite)
 
 
 def test_build_suite_rejects_non_identity_filter_without_a_device_list(tmp_path):
+    add_test(tmp_path)
     with pytest.raises(ValueError, match="device identity is required"):
         build(
             [],
@@ -1110,6 +1208,7 @@ def test_build_suite_rejects_non_identity_filter_without_a_device_list(tmp_path)
 
 
 def test_build_suite_requires_a_device(tmp_path):
+    add_test(tmp_path)
     with pytest.raises(ValueError, match="At least one device is required"):
         build([], TestPathContext(working_dir=tmp_path))
 
