@@ -1,10 +1,26 @@
 """Errors that stop a run before it starts because the user can fix its input.
 
 Failures that happen while a test runs are never raised as these errors: they
-are collected in the results of the run.
+are collected in the results of the run. An observer that fails is reported as
+an ``OttuWarning`` and never stops the run.
 """
 
+import warnings
 from pathlib import Path
+
+
+class OttuWarning(UserWarning):
+    """A problem that does not stop the run, for example an observer that failed."""
+
+
+def warn_observer_failed(observer: object, error: Exception) -> None:
+    """Report an observer that raised, so that the run can go on without it."""
+    warnings.warn(
+        f"{type(observer).__name__} failed and was ignored: "
+        f"{type(error).__name__}: {error}",
+        OttuWarning,
+        stacklevel=2,
+    )
 
 
 class OttuError(Exception):
