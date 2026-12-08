@@ -10,6 +10,7 @@ from rich.spinner import Spinner
 from rich.table import Table
 from rich.text import Text
 
+from ottu.backend.result import BackendCmdResult
 from ottu.device import Device
 from ottu.device_output import DeviceOutput, DeviceOutputResult
 from ottu.suite.report import SuiteReport
@@ -215,6 +216,7 @@ class CliOutput:
         if not self._suite_active:
             return
 
+        self._print_failures()
         results = [report.result for report in self._reports]
         summary = [
             f"{count} {label}"
@@ -231,6 +233,33 @@ class CliOutput:
         self._console.print(summary_line)
         self._print_separator()
         self._suite_active = False
+
+    def _print_failures(self) -> None:
+        """Print the captured output of every failed test of the suite."""
+        for report in self._reports:
+            output = report.output
+            if output is None or report.result is not TestResult.FAIL:
+                continue
+            heading = Text(
+                self._display_name(report.test_path, self._device_index(report.device))
+            )
+            heading.append("  ")
+            heading.append(self._display_status(report), style="red")
+            self._print_separator(spaced=True)
+            self._console.print(heading, soft_wrap=True)
+            self._console.print(Text(f"  {self._failure_detail(output)}"))
+            for line in output.lines:
+                self._console.print(Text(f"  {line.rstrip()}"), soft_wrap=True)
+
+    @staticmethod
+    def _failure_detail(output: TestOutput) -> str:
+        """Describe what the heading does not: how the failed stage ended."""
+        source = output.source
+        if isinstance(source, DeviceOutput):
+            return "failed in the device output"
+        if source.result is BackendCmdResult.TIMEOUT:
+            return "backend command timed out"
+        return f"backend command exited with code {source.returncode}"
 
     def _print_line(self, line: Text) -> None:
         self._console.print(line, soft_wrap=True)
