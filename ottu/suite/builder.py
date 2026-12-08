@@ -382,6 +382,8 @@ class SuiteBuilder:
         test_paths = cls._resolve_test_paths(
             suite_input.test_inputs, suite_input.exclude_test_inputs, context
         )
+        if not test_paths:
+            raise cls._no_tests_error(suite_input, context, name)
         available_devices = Device.from_file(dev_list) if dev_list else []
         tests = cls._create_tests(test_paths, backend, observers)
         options = SuiteOpts(
@@ -401,6 +403,35 @@ class SuiteBuilder:
             options=options,
             observers=tuple(observers),
         )
+
+    @staticmethod
+    def _no_tests_error(
+        suite_input: SuiteInput, context: TestPathContext, name: str | None
+    ) -> OttuInputError:
+        """Explain why a suite has no test to run, naming where ottu looked."""
+        excluded = bool(
+            suite_input.exclude_test_inputs or context.test_exclude_patterns
+        )
+        if suite_input.test_inputs:
+            reason = "Every selected test was excluded."
+        elif not context.test_dirs:
+            roots = ", ".join(
+                str(root)
+                for root in {
+                    Path(root).resolve(): root
+                    for root in (context.working_dir, context.project_root)
+                    if root is not None
+                }.values()
+            )
+            reason = f"No test directory exists in {roots}."
+        else:
+            reason = (
+                "No tests were found in the test directories "
+                f"({', '.join(map(str, context.test_dirs))}) with the include "
+                f"patterns ({', '.join(context.test_include_patterns)})"
+                f"{', after the exclusions' if excluded else ''}."
+            )
+        return OttuInputError(f"{f'Suite {name!r}: ' if name else ''}{reason}")
 
     @staticmethod
     def _suite_class(tests: Sequence[Test], options: SuiteOpts) -> type[Suite]:
