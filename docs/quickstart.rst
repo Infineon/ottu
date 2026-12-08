@@ -136,8 +136,6 @@ ottu builds the test, uploads it to the board, reads its output and prints:
       .. code-block:: text
 
          ─────────────────────────────────────────────────
-         > suite : Test run
-         ─────────────────────────────────────────────────
          > device [1]
            name    : arduino:avr:uno
            uid     : 7583335393435130E051
