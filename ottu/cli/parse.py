@@ -11,6 +11,7 @@ from ottu.device import DeviceInput
 from ottu.suite.builder import SuiteDeviceInput, SuiteInput
 from ottu.suite.suite import RoleCount, SuiteCount
 from ottu.test import TestPathInput
+from ottu.yaml_file import format_validation_error
 
 
 def parse_mapping(value: str, *, json_values: bool = False) -> dict[str | None, Any]:
@@ -99,7 +100,7 @@ def parse_test_path_input(value: str) -> TestPathInput:
     try:
         return TestPathInput(role=role, test_selector=test_selector)
     except ValidationError as error:
-        raise click.BadParameter(str(error)) from None
+        raise click.BadParameter(format_validation_error(error, "")) from None
 
 
 def parse_suite_count(value: str) -> SuiteCount:
@@ -145,7 +146,7 @@ def parse_device_input(value: str) -> DeviceInput:
     try:
         return DeviceInput(**values)
     except ValidationError as error:
-        raise click.BadParameter(str(error)) from None
+        raise click.BadParameter(format_validation_error(error, "")) from None
 
 
 def parse_suite_device_input(value: str) -> SuiteDeviceInput:
@@ -156,7 +157,7 @@ def parse_suite_device_input(value: str) -> SuiteDeviceInput:
     try:
         return SuiteDeviceInput(role=role, device=DeviceInput(**values))
     except ValidationError as error:
-        raise click.BadParameter(str(error)) from None
+        raise click.BadParameter(format_validation_error(error, "")) from None
 
 
 def _device_values(mapping: dict[str | None, Any]) -> dict[str, Any]:

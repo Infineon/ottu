@@ -95,3 +95,26 @@ def test_parse_device_input_accepts_one_or_more_features(value, expected):
 def test_parse_device_input_rejects_invalid_device_values(value):
     with pytest.raises(click.BadParameter):
         parse_device_input(value)
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("uid=zz", "uid: Invalid device UID 'zz'"),
+        ("uid=COM3", "uid: Invalid device UID 'COM3'"),
+        ("address=/dev/foo", "address: Unsupported device address '/dev/foo'"),
+        ("address=abc123", "address: Unsupported device address 'abc123'"),
+    ],
+)
+def test_parse_device_input_names_the_malformed_uid_or_address(value, message):
+    with pytest.raises(click.BadParameter) as error:
+        parse_device_input(value)
+
+    assert message in error.value.message
+    assert "pydantic" not in error.value.message
+
+
+def test_parse_device_input_accepts_a_uid_and_an_address():
+    device = parse_device_input("uid=abc123,address=/dev/ttyUSB0")
+
+    assert (device.uid, device.address) == ("abc123", "/dev/ttyUSB0")
