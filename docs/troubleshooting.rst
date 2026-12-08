@@ -87,6 +87,21 @@ Configuration errors
    wrongly typed values are rejected, and ``version`` must be ``1``. The error
    names the offending field.
 
+``Backend command '...': unknown placeholder '{...}'`` (also *positional*, or *attributes and indexes*)
+   A command of the backend file uses a placeholder that does not exist, or one
+   that cannot be rendered, such as ``{0}``, ``{}`` or ``{name.upper}``. This is
+   found when the backend file is loaded, before any test runs. Use one of
+   ``{test_path}``, ``{name}``, ``{device}``, ``{address}`` and ``{defines}``
+   (see :doc:`/reference/backend-file`), and double the braces of a literal one.
+
+``Backend command '...' has unknown setting(s): ...``
+   A command has a key that ottu does not know, usually a typo such as
+   ``retrys``. The settings are ``command``, ``status``, ``retries``,
+   ``idle_timeout`` and ``extra_args``.
+
+``Backend command '...' is not a valid command line (No closing quotation)``
+   The command string has an opening quote without its closing one.
+
 ``Unknown backend '...'.``
    The ``backend`` of ``.ottu`` is neither a built-in name nor an existing file.
    A relative path is relative to the project root.
@@ -121,9 +136,11 @@ The device cannot be opened, or is lost while the test runs
    tests still run. Check the cable and that no other program, such as a serial
    monitor, holds the port.
 
-A ``KeyError`` naming a placeholder, such as ``'name'``
-   A backend command uses a placeholder that has no value, for example
-   ``{name}`` for a device without a name. See :doc:`/user-guide/backends`.
+No value for the placeholder ``{name}`` (or ``{address}``)
+   A backend command uses a placeholder that the device does not provide, for
+   example ``{address}`` for a device without a port. The test is an ``ERROR``
+   for that step and the other tests still run. Add the value to the device, or
+   use a command that does not need it. See :doc:`/user-guide/backends`.
 
 ``Warning: TestOutputExporter failed and was ignored: ...``
    The output of a test could not be saved, for example because the ``results``

@@ -44,7 +44,9 @@ Keys
        the wait. Default: no timeout.
 
 Every top-level key except ``define_prefix`` and ``idle_timeout`` names a
-command, and its value must be a mapping with at least a ``command``. Commands
+command, and its value must be a mapping with at least a ``command`` and only
+the settings above; an unknown setting, such as a misspelled ``retries``, is an
+error. Commands
 run in declaration order. A command string is split into arguments like a
 shell does. A failed command stops the sequence. Each command retries failures
 and timeouts up to its configured attempt count, waiting one second between
@@ -71,9 +73,12 @@ Placeholders
      - The build definitions, each preceded by ``define_prefix``.
 
 Alone in an argument, ``{defines}`` is replaced by one argument per definition;
-inside a longer argument, the definitions are joined with spaces. A command
-referring to a placeholder that is not available fails, and literal braces must
-be doubled.
+inside a longer argument, the definitions are joined with spaces. A placeholder
+that is not in the table is rejected when the backend file is loaded, as are
+positional ones (``{}``, ``{0}``) and attribute or index access
+(``{name.upper}``). A command that uses ``{name}`` or ``{address}`` fails with
+an ``ERROR`` for a device that does not have one. Literal braces must be
+doubled.
 
 Build definitions
 -----------------
