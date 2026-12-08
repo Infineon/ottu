@@ -140,7 +140,10 @@ that could not be opened (``report.output.source`` is then a ``TestErrorOutput``
 with the ``message``).
 
 Observers receive the reports in the parent process, also for tests that run in
-parallel. The ``TestOutputExporter`` and ``CliOutput`` of the command line are
+parallel. An observer that raises does not stop the run: the failure is shown
+as a ``Warning: ... failed and was ignored`` line (a Python ``OttuWarning``) and
+the other observers still receive the report. The ``TestOutputExporter`` and
+``CliOutput`` of the command line are
 observers of this kind, and a good reference (:gh_main:`ottu/test/report.py`,
 :gh_main:`ottu/cli/output.py`).
 

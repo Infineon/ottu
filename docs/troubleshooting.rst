@@ -118,6 +118,11 @@ A ``KeyError`` naming a placeholder, such as ``'name'``
    A backend command uses a placeholder that has no value, for example
    ``{name}`` for a device without a name. See :doc:`/user-guide/backends`.
 
+``Warning: TestOutputExporter failed and was ignored: ...``
+   The output of a test could not be saved, for example because the ``results``
+   directory cannot be created or the disk is full. The run goes on and the
+   result is still shown in the terminal; fix the cause to get the files.
+
 Output problems
 ---------------
 
