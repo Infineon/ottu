@@ -41,29 +41,50 @@ devices printed.
 Decide pass or fail
 -------------------
 
-.. warning::
+The exit status of ``ottu run`` tells a CI job what happened:
 
-   ``ottu run`` currently exits with status ``0`` even when tests fail. A CI job
-   that only checks the exit status will not notice failing tests.
+``0``
+   Every test passed or is ``UNVERIFIED``. Suites skipped by a plan do not fail
+   a run.
 
-Until the exit status reflects the results, check the console output yourself. A
-finished suite ends with a summary such as ``> summary : only 2 out of 3 tests
-passed``, and a plan ends with a ``> plan summary :`` report that lists the
-suites by outcome, including the skipped ones. Each
-test line ends with its result (``UNVERIFIED`` may also deserve attention). A
-test whose build or flash command failed ends with ``ERROR`` and the name of the
-command, for example ``ERROR (flash)``. For example, in a shell script:
+``1``
+   At least one test ``FAIL``\ ed. This wins over ``2``, so that a real failure is
+   never hidden behind a problem of the bench.
+
+``2``
+   ottu could not run the tests properly: the command line, a file or a device is
+   invalid, a board is not connected, a test is ``ERROR`` (for example because its
+   build or flash command failed or the device was lost), or a plan suite could
+   not start.
+
+A job that only needs to know whether to go on can stop at the status. To react to
+the cause, a script can tell a failing test from a problem of the bench:
 
 .. code-block:: bash
 
    ottu run --plan plan.yaml --dev-list bench.yaml | tee ottu.log
-   if grep -qE ' (FAIL|ERROR)( \(.*\))? *$' ottu.log; then exit 1; fi
+   status=${PIPESTATUS[0]}
+   case $status in
+     0) echo "all tests passed" ;;
+     1) echo "tests failed: see the failure details"; exit 1 ;;
+     *) echo "the bench or the setup needs attention"; exit "$status" ;;
+   esac
 
-An error that is not a test failure, such as an invalid file or a device that is
-missing without a plan, stops the run and makes the command exit with the status
-``2``. In a plan, a suite whose listed devices are not connected is reported as
-``ERROR``, the other suites still run, and the command exits with the status
-``1``. A build or flash command that fails does not stop the run.
+.. note::
+
+   ``UNVERIFIED`` gives ``0``, because ottu had nothing to judge the output by, as
+   for a plain smoke test. It is shown in the summary. To have such tests fail the
+   job, give the test an expected-output file or a Unity summary, which makes
+   it ``PASS`` or ``FAIL``.
+
+A finished suite ends with a summary such as ``> summary : only 2 out of 3 tests
+passed``, and a plan ends with a ``> plan summary :`` report that lists the
+suites by outcome, including the skipped ones. A test whose build or flash command
+failed ends with ``ERROR`` and the name of the command, for example
+``ERROR (flash)``, and does not stop the other tests. An error found before any
+test runs, such as an invalid file or a device that is missing without a plan,
+stops the command at once. In a plan, a suite whose listed devices are not
+connected is reported as ``ERROR`` and the other suites still run.
 
 Scripting with the device list
 ------------------------------

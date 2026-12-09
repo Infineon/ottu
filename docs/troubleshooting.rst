@@ -3,11 +3,11 @@ Troubleshooting
 
 .. note::
 
-   ottu is in an early stage. Invalid inputs and configuration are reported as
-   one ``Error: ...`` line and exit with code 2. A problem that happens while a
-   test runs is reported as an ``ERROR`` result of that test. Other errors, such
-   as a device that is missing when the run starts, can still be shown as a
-   Python traceback; the message is on the last line.
+   ottu is in an early stage. Invalid inputs, configuration and devices are
+   reported as one ``Error: ...`` line and exit with code 2. A problem that happens
+   while a test runs is reported as an ``ERROR`` result of that test. Anything
+   else is a bug of ottu, and is shown as a Python traceback; the message is on
+   the last line. Please report it.
 
 How to read a failed run
 ------------------------
@@ -33,7 +33,8 @@ No device found
    No connected device matches. The message ends with ``Not connected:`` and the
    listed boards that are absent, with their ``uid`` and port, so you know which
    to look for. In a plan, only that suite is reported as ``ERROR`` and the other
-   suites still run; the command exits with status ``1``. Check, in this order:
+   suites still run; the command exits with status ``2`` (``1`` if a test failed
+   too). Check, in this order:
 
    - the board is plugged in and visible to the system;
    - its serial number matches the ``uid`` of the device list
@@ -111,7 +112,7 @@ Tests are not found
    ``test_dirs`` and ``test_include_patterns`` of ``.ottu``. The text
    ``, after the exclusions`` means that ``test_exclude_patterns`` or ``--exclude``
    then removed every test. A run with no test never passes: it stops with this
-   error and a non-zero exit status.
+   error and the exit status ``2``.
 
 ``No test directory exists in ...``
    None of the test directories (``test`` and ``tests`` by default, or the
