@@ -129,9 +129,17 @@ Configuration errors
 ``Backend command '...' is not a valid command line (No closing quotation)``
    The command string has an opening quote without its closing one.
 
-``Unknown backend '...'.``
-   The ``backend`` of ``.ottu`` is neither a built-in name nor an existing file.
-   A relative path is relative to the project root.
+``Unknown backend '...': it is not a built-in backend (...) and no backend file ... exists``
+   The ``backend`` setting of ``.ottu`` is neither a built-in name nor an
+   existing file. The error names the ``.ottu`` file, the built-in backends, and
+   the path where the file was looked for. A relative path is relative to the
+   project root.
+
+``<file>: Backend command '...' retries must be a positive integer.``
+   Errors in a backend file, and in the ``.ottu`` settings for test directories
+   and patterns (``test_dirs``, ``test_include_patterns``,
+   ``test_exclude_patterns``), start with the file they come from and name the
+   setting by the key used in that file, so you can go straight to it.
 
 ``No suite in the plan matches '...'.``
    A name given on the command line does not match any suite name of the plan.
