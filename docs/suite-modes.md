@@ -86,8 +86,8 @@ None.
 
 - `failed_only` selects the test only when it is marked as failed for the
     corresponding device from a previous run.
-- `retry` applies independently to each device's execution of the repeated
-    test.
+- `--retries` applies independently to each device's execution of the repeated
+    test after a `FAIL` or `ERROR`.
 - `exclude` is applied before replication. If it excludes the only selected
     test, the suite has no test to repeat and should report that condition
     explicitly.
@@ -116,7 +116,9 @@ None.
 
 - `jobs > 1` selects `multi-shared-load` instead of this mode.
 - `failed_only` is evaluated per test and device from previous results.
-- `retry` applies independently to each device replica in the current phase.
+- `--retries` applies independently to each test execution.
+- `--retries` applies independently to each device replica in the current phase
+    after a `FAIL` or `ERROR`.
 - `exclude` is applied before the tests are divided into sequential phases.
 
 ## 5. Multi-Role
@@ -157,6 +159,10 @@ Examples of roles include `server`, `client`, and `sniffer`. This mode is named
 
 - `failed_only`
 - `fail_policy`
+
+`--retries` repeats the entire coordinated role group after any role returns
+`FAIL` or `ERROR`; it does not retry only the failed role. `UNVERIFIED` does not
+trigger a retry.
 
 ## 6. Multi-Shared Load
 
@@ -228,6 +234,22 @@ underlying test/device family.
 Mode inference uses the number of requested tests, the number of selected
 compatible devices, and whether tests have distinct role-specific device
 requirements.
+
+## Retry Behavior
+
+`--retries N` allows up to `N` additional whole-test attempts after a `FAIL` or
+`ERROR`; the default is 0. `PASS` and `UNVERIFIED` are final outcomes. Each
+attempt reconnects and reruns the backend sequence, whose own command retries
+remain independent.
+
+- `single` and `multi-sequential`: retry each test separately on its assigned
+  device before moving on.
+- `single-repeated` and `multi-repeated`: retry each device replica separately;
+  a failure on one device does not rerun replicas that passed elsewhere.
+- `multi-shared-load`: retry each assigned test independently on its job's
+  device.
+- `multi-role`: if any role returns `FAIL` or `ERROR`, retry the full coordinated
+  role group together, not just the failing role.
 
 | Devices \\ Tests | One test | Several tests |
 | --- | --- | --- |

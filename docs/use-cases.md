@@ -351,21 +351,21 @@ ottu run --device port=/dev/ttyUSB0 --timeout 30 test_name
 ```
 
 
-## 3.2 Test Retry
+## 3.2 Test Retries
 
 **Scenario:** A test can fail intermittently, and the developer wants to automatically retry the test a specified number of times.
 
 **Command:**
 ```bash
-ottu run --device port=/dev/ttyUSB0 --retry 3 test_name
+ottu run --device port=/dev/ttyUSB0 --retries 3 test_name
 ```
 
-If instead of a test, there are multiple tests, the retry will be applied to each test individually. For example, if there are 3 tests and the retry is set to 3, each test will be retried up to 3 times if it fails.
-
-
-> [!NOTE]
-> -- Feedback --
-> Consider if retries should happen immediately after a test fail, or after all test of a suite have failed: [Naveen feedback](https://github.com/Infineon/ottu/pull/2#discussion_r3820245856).
+The value is the number of additional whole-test attempts, so `--retries 3`
+allows up to four executions. A `FAIL` or `ERROR` triggers another attempt;
+`PASS` and `UNVERIFIED` do not. With multiple tests, each execution retries
+independently. With role tests, any `FAIL` or `ERROR` reruns the complete role
+group together. Backend command retries are separate and run within each
+whole-test attempt.
 
 
 ## 3.3 Setup Script
@@ -623,7 +623,7 @@ Notes:
 | `--role-test` | `-R` | run |
 | `--role-start-order` | `-O` | run |
 | `--timeout` | `-t` | run |
-| `--retry` | `-r` | run |
+| `--retries` | — | run |
 | `--setup` | `-s` | run |
 | `--suite-setup` | `-S` | run |
 | `--teardown` | `-u` | run |

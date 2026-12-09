@@ -88,6 +88,26 @@ Each job runs its own share of the tests one after another. With ``--count`` as
 well, each job also needs ``N`` devices of its own, so the run needs ``J × N``
 devices. The number of jobs actually used cannot exceed the number of tests.
 
+Retry failed tests: ``--retries``
+---------------------------------
+
+Use ``--retries N`` to allow up to ``N`` additional whole-test attempts after a
+test returns ``FAIL`` or ``ERROR``. The default is 0, so tests run once:
+
+.. code-block:: bash
+
+   ottu run --dev-list devices.yaml --retries 2 hello-world
+
+Each attempt reconnects to the device and runs the complete backend sequence
+before observing output. A ``PASS`` or ``UNVERIFIED`` result is final.
+In repeated and distributed runs, each test/device execution retries
+independently. In a role-based run, if any role returns ``FAIL`` or ``ERROR``,
+all roles run together again so the next attempt remains a coordinated
+scenario.
+
+This option is separate from the backend file's per-command ``retries``:
+backend commands may retry within each whole-test attempt.
+
 Run multi-device tests with roles
 ---------------------------------
 
