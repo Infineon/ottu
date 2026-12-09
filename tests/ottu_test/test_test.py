@@ -194,6 +194,47 @@ def test_test_run_returns_device_reported_failure(monkeypatch, tmp_path):
     assert output.failed_command is None
 
 
+def test_test_run_retries_failures_and_errors_but_returns_the_final_result(
+    monkeypatch, tmp_path
+):
+    test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
+    outputs = iter(
+        (
+            TestOutput.from_device(DeviceOutput(("FAIL",), DeviceOutputResult.FAIL)),
+            TestOutput.from_error("transient device error"),
+            TestOutput.from_device(DeviceOutput(("PASS",), DeviceOutputResult.PASS)),
+        )
+    )
+    calls = []
+
+    def execute(self, *_args):
+        calls.append(self)
+        return next(outputs)
+
+    monkeypatch.setattr(Test, "_execute", execute)
+    output = Test(test_path, device=Device(), backend=backend).run(retries=2)
+
+    assert output.result is TestResult.PASS
+    assert len(calls) == 3
+
+
+def test_test_run_does_not_retry_unverified_output(monkeypatch, tmp_path):
+    test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
+    calls = []
+
+    def execute(*_args):
+        calls.append(None)
+        return TestOutput.from_device(DeviceOutput((), DeviceOutputResult.UNVERIFIED))
+
+    monkeypatch.setattr(Test, "_execute", execute)
+    output = Test(test_path, device=Device(), backend=backend).run(retries=2)
+
+    assert output.result is TestResult.UNVERIFIED
+    assert len(calls) == 1
+
+
 def test_test_run_notifies_observer_of_final_status(monkeypatch, tmp_path):
     """Test execution emits a final pass or fail event to observers."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")

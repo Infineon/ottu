@@ -18,6 +18,7 @@ from .report import (
     TestReport,
     TestReportNotifier,
     TestReportObserver,
+    TestResult,
 )
 
 
@@ -72,23 +73,31 @@ class Test:
                 "because they are passed to the build as definitions."
             ) from error
 
-    def run(self) -> TestOutput:
+    def run(self, *, retries: int = 0) -> TestOutput:
         """Run one resolved test, report it as done, and return its output.
 
         A test never raises once it can run: anything that goes wrong is
         reported as an ``ERROR`` result with its cause, so that the other
-        tests still run.
+        tests still run. A failed or errored attempt is repeated up to
+        ``retries`` additional times.
         """
+        if type(retries) is not int or retries < 0:
+            raise ValueError("Test retries must be a non-negative integer.")
         if self.backend is None:
             raise ValueError("Test backend is required.")
         device = self.device
         if device is None:
             raise ValueError("Test device is required.")
 
-        try:
-            output = self._execute(self.backend, device)
-        except Exception as error:
-            output = TestOutput.from_error(f"{type(error).__name__}: {error}")
+        for attempt in range(retries + 1):
+            try:
+                output = self._execute(self.backend, device)
+            except Exception as error:
+                output = TestOutput.from_error(f"{type(error).__name__}: {error}")
+            if output.result not in (TestResult.FAIL, TestResult.ERROR):
+                break
+            if attempt < retries:
+                self._notify("retrying")
         return self._finish(output)
 
     def _execute(self, backend: Backend, device: Device) -> TestOutput:
