@@ -13,7 +13,12 @@ PASS, FAIL, ERROR, UNVERIFIED = (
 
 
 def test_the_statuses_are_the_documented_numbers():
-    assert (status.SUCCESS, status.TESTS_FAILED, status.COULD_NOT_RUN) == (0, 1, 2)
+    assert (
+        status.SUCCESS,
+        status.TESTS_FAILED,
+        status.COULD_NOT_RUN,
+        status.INTERNAL_ERROR,
+    ) == (0, 1, 2, 70)
 
 
 @pytest.mark.parametrize(

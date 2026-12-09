@@ -44,6 +44,53 @@ def test_main(monkeypatch):
     assert called
 
 
+def test_main_exits_with_70_and_shows_the_traceback_when_ottu_has_a_bug(
+    monkeypatch, capsys
+):
+    def broken_cli():
+        raise RuntimeError("a bug inside ottu")
+
+    monkeypatch.setattr("ottu.cli.main.cli", broken_cli)
+    from ottu.cli.main import main
+
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+
+    assert exit_info.value.code == 70
+    error = capsys.readouterr().err
+    assert "Traceback (most recent call last):" in error
+    assert 'raise RuntimeError("a bug inside ottu")' in error
+    assert error.rstrip().endswith(
+        "ottu: internal error: RuntimeError: a bug inside ottu\n"
+        "This is a bug in ottu. Please report it with the traceback above."
+    )
+
+
+@pytest.mark.parametrize("code", [0, 1, 2])
+def test_main_keeps_the_exit_status_that_the_command_chose(monkeypatch, code):
+    def finishing_cli():
+        raise SystemExit(code)
+
+    monkeypatch.setattr("ottu.cli.main.cli", finishing_cli)
+    from ottu.cli.main import main
+
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+
+    assert exit_info.value.code == code
+
+
+def test_main_leaves_an_interrupt_to_the_user(monkeypatch):
+    def interrupted_cli():
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("ottu.cli.main.cli", interrupted_cli)
+    from ottu.cli.main import main
+
+    with pytest.raises(KeyboardInterrupt):
+        main()
+
+
 def test_cli_options_create_context(tmp_path):
     working_dir = tmp_path / "work"
     working_dir.mkdir()
