@@ -6,7 +6,11 @@ from pathlib import Path
 from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.cli.output import CliOutput
 from ottu.device import Device, DeviceInput
-from ottu.device_output import DeviceOutput, DeviceOutputResult
+from ottu.device_output import (
+    DeviceOutput,
+    DeviceOutputParserExpected,
+    DeviceOutputResult,
+)
 from ottu.suite.report import SuiteReport
 from ottu.test import TestOutput, TestPath, TestReport, TestResult
 from ottu.test.test import Test
@@ -883,3 +887,34 @@ def test_finish_prints_a_diff_for_failed_tests_with_an_expected_output(tmp_path)
     assert "  ┌ output diff (expected → actual)" in report
     assert "  │ -PASS\n  │ +FAIL\n  └\n" in report
     assert "  ┌ device output" not in report
+
+
+def test_finish_falls_back_to_the_device_output_when_the_expected_file_is_unreadable(
+    tmp_path, monkeypatch
+):
+    test_file = tmp_path / "check.py"
+    (tmp_path / "check.py.exp").write_text("PASS\n")
+
+    def unreadable(*_args, **_kwargs):
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(DeviceOutputParserExpected, "expected_lines", unreadable)
+    test_path = TestPath(test_file, test_file, None, test_file.name)
+    output = StringIO()
+    cli_output = CliOutput(console=Console(file=output, width=160))
+    cli_output.suite_started(SuiteReport("smoke", (), (test_path,)))
+    cli_output.report_changed(
+        TestReport(
+            test_path,
+            "done",
+            output=TestOutput.from_device(
+                DeviceOutput(("FAIL\n",), DeviceOutputResult.FAIL)
+            ),
+        )
+    )
+
+    cli_output.finish()
+
+    report = output.getvalue()
+    assert "  ┌ device output\n  │ FAIL\n  └\n" in report
+    assert "output diff" not in report
