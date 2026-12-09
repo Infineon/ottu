@@ -6,8 +6,9 @@ Troubleshooting
    ottu is in an early stage. Invalid inputs, configuration and devices are
    reported as one ``Error: ...`` line and exit with code 2. A problem that happens
    while a test runs is reported as an ``ERROR`` result of that test. Anything
-   else is a bug of ottu, and is shown as a Python traceback; the message is on
-   the last line. Please report it.
+   else is a bug of ottu: it is shown as a Python traceback, followed by ``ottu:
+   internal error: ...``, and the command exits with the status ``70`` (not ``1``,
+   which means that a test failed). Please report it.
 
 How to read a failed run
 ------------------------

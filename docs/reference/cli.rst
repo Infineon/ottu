@@ -170,6 +170,12 @@ Exit status
    is ``ERROR`` (for example a failed build or flash command, or a device lost
    while the test ran). It is also the status of a usage error of any command.
 
+``70``
+   A bug in ottu: an unexpected exception that nothing handled. The traceback and
+   the line ``ottu: internal error: ...`` are printed to the standard error.
+   Without this status, Python would exit with ``1``, which is the status of a
+   failed test. Please report it.
+
 See :doc:`/user-guide/automation` for how a CI job can use them.
 
 Environment

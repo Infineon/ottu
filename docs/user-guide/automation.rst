@@ -57,6 +57,10 @@ The exit status of ``ottu run`` tells a CI job what happened:
    build or flash command failed or the device was lost), or a plan suite could
    not start.
 
+``70``
+   A bug in ottu. It has its own status so that a crash is never mistaken for a
+   failing test; the traceback is printed to the standard error.
+
 A job that only needs to know whether to go on can stop at the status. To react to
 the cause, a script can tell a failing test from a problem of the bench:
 
@@ -67,6 +71,7 @@ the cause, a script can tell a failing test from a problem of the bench:
    case $status in
      0) echo "all tests passed" ;;
      1) echo "tests failed: see the failure details"; exit 1 ;;
+     70) echo "bug in ottu: report it with the traceback"; exit 70 ;;
      *) echo "the bench or the setup needs attention"; exit "$status" ;;
    esac
 
