@@ -110,11 +110,14 @@ class Suite(ABC):
     observers: tuple[TestReportObserver, ...] = ()
 
     def run(self) -> list[TestReport]:
-        """Book and acquire the devices, announce the suite, then run it.
+        """Check the tests, book and acquire the devices, announce the suite, run it.
 
-        The suite observers are notified once the devices are acquired and
-        before the first test starts.
+        The tests are validated first, so that options that cannot work are
+        found before any device is touched. The suite observers are notified
+        once the devices are acquired and before the first test starts.
         """
+        for test in self.tests:
+            test.validate()
         devices = [device.acquire() for device in self._book_devices()]
         SuiteReportNotifier(self.observers).notify(
             SuiteReport(
