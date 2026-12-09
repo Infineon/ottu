@@ -383,7 +383,7 @@ class SuiteBuilder:
             suite_input.test_inputs, suite_input.exclude_test_inputs, context
         )
         if not test_paths:
-            raise cls._no_tests_error(suite_input, context, name)
+            raise cls._no_tests_error(suite_input, context)
         available_devices = Device.from_file(dev_list) if dev_list else []
         tests = cls._create_tests(test_paths, backend, observers)
         options = SuiteOpts(
@@ -406,7 +406,7 @@ class SuiteBuilder:
 
     @staticmethod
     def _no_tests_error(
-        suite_input: SuiteInput, context: TestPathContext, name: str | None
+        suite_input: SuiteInput, context: TestPathContext
     ) -> OttuInputError:
         """Explain why a suite has no test to run, naming where ottu looked."""
         excluded = bool(
@@ -431,7 +431,7 @@ class SuiteBuilder:
                 f"patterns ({', '.join(context.test_include_patterns)})"
                 f"{', after the exclusions' if excluded else ''}."
             )
-        return OttuInputError(f"{f'Suite {name!r}: ' if name else ''}{reason}")
+        return OttuInputError(reason)
 
     @staticmethod
     def _suite_class(tests: Sequence[Test], options: SuiteOpts) -> type[Suite]:

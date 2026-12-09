@@ -2,7 +2,7 @@
 
 import pytest
 from ottu.cli.parse import parse_suite_count, parse_suite_device_input
-from ottu.errors import OttuInputError
+from ottu.errors import OttuConfigError, OttuInputError
 from ottu.plan import Plan, PlanSuiteInput, PlanTestInput
 from ottu.suite.suite import RoleCount, Suite, SuiteReplicated, SuiteRole
 from ottu.test import TestPathContext, TestReport
@@ -388,6 +388,108 @@ def test_plan_build_suites_errors_when_the_plan_has_no_suite_to_run(
 
     with pytest.raises(OttuInputError, match="The plan has no suite to run"):
         build_suites(plan, exclude=exclude, context=context)
+
+
+def missing_test_plan(**options):
+    """A plan whose second suite names a test that does not exist."""
+    return Plan(
+        [
+            named("a", tests="check.py"),
+            named("b", tests="nope.py"),
+        ],
+        **options,
+    )
+
+
+def test_plan_build_suites_names_the_suite_of_an_error_while_building_it(
+    tmp_path, context, dev_list
+):
+    (tmp_path / "check.py").touch()
+
+    with pytest.raises(OttuInputError) as error:
+        build_suites(missing_test_plan(), context=context, dev_list=dev_list)
+
+    assert str(error.value) == "Suite 'b': Test path 'nope.py' does not exist."
+
+
+def test_plan_build_suites_names_the_plan_file_of_an_error_too(
+    tmp_path, context, dev_list
+):
+    (tmp_path / "check.py").touch()
+    plan = missing_test_plan(path=tmp_path / "plan.yml")
+
+    with pytest.raises(OttuInputError) as error:
+        build_suites(plan, context=context, dev_list=dev_list)
+
+    assert str(error.value) == (
+        f"Suite 'b' of {tmp_path / 'plan.yml'}: Test path 'nope.py' does not exist."
+    )
+
+
+def test_plan_from_file_remembers_its_file(tmp_path):
+    path = tmp_path / "plan.yml"
+    path.write_text("version: 1\nsuites:\n  - name: a\n", encoding="utf-8")
+
+    assert Plan.from_file(path).path == path
+
+
+def test_plan_build_suites_names_a_suite_without_a_name_by_its_position(
+    tmp_path, context, dev_list
+):
+    (tmp_path / "check.py").touch()
+    plan = Plan([named("a", tests="check.py"), PlanSuiteInput(tests=["nope.py"])])
+
+    with pytest.raises(OttuInputError) as error:
+        build_suites(plan, context=context, dev_list=dev_list)
+
+    assert str(error.value) == "Suite 2: Test path 'nope.py' does not exist."
+
+
+def test_plan_build_suites_names_the_suite_of_a_plan_that_mixes_counts(
+    tmp_path, context, dev_list
+):
+    (tmp_path / "check.py").touch()
+    mixed = named(
+        "mixed", tests=[PlanTestInput(role="server", test="check.py")], count=2
+    )
+
+    with pytest.raises(OttuInputError, match="Suite 'mixed': Role counts cannot mix"):
+        build_suites(Plan([mixed]), context=context, dev_list=dev_list)
+
+
+def test_plan_build_suites_names_the_suite_when_a_cli_count_cannot_be_merged(
+    tmp_path, context, dev_list
+):
+    (tmp_path / "check.py").touch()
+    plan = Plan([named("a", tests="check.py", count=2)])
+
+    with pytest.raises(OttuInputError, match="Suite 'a': Role counts cannot mix"):
+        build_suites(plan, context=context, dev_list=dev_list, count="server=2")
+
+
+def test_plan_build_suites_does_not_blame_a_suite_for_a_bad_device_list(
+    tmp_path, context
+):
+    (tmp_path / "check.py").touch()
+    plan = Plan([named("a", tests="check.py")])
+
+    with pytest.raises(OttuConfigError) as error:
+        build_suites(plan, context=context, dev_list=tmp_path / "missing.yml")
+
+    assert "Suite" not in str(error.value)
+    assert str(error.value).startswith(f"{tmp_path / 'missing.yml'}: ")
+
+
+def test_plan_build_suites_names_an_unnamed_suite_that_asks_for_too_many_devices(
+    tmp_path, context, dev_list
+):
+    (tmp_path / "check.py").touch()
+    plan = Plan([PlanSuiteInput(tests=["check.py"])])
+
+    with pytest.raises(OttuInputError) as error:
+        build_suites(plan, context=context, dev_list=dev_list, jobs=3)
+
+    assert str(error.value).endswith("Suite 1 fits this bench without --jobs.")
 
 
 def test_plan_build_suites_keeps_the_position_of_skipped_suites_in_default_names(

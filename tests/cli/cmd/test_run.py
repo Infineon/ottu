@@ -166,7 +166,23 @@ def test_run_names_the_plan_suite_that_has_no_tests(project):
     result = run_plan(root, plan, "--device", "board-1")
 
     assert result.exit_code == 2
-    assert "Error: Suite 'smoke': No tests were found" in result.output
+    assert f"Error: Suite 'smoke' of {plan}: No tests were found" in result.output
+
+
+def test_run_plan_names_the_suite_and_the_plan_file_of_a_missing_test(plan_file):
+    root, path = plan_file
+    path.write_text(
+        "version: 1\nsuites:\n  - name: first\n    tests: a.py\n"
+        "  - name: second\n    tests: gone.py\n",
+        encoding="utf-8",
+    )
+
+    result = run_plan(root, path, "--device", "board-1")
+
+    assert result.exit_code == 2
+    assert result.output == (
+        f"Error: Suite 'second' of {path}: Test path 'gone.py' does not exist.\n"
+    )
 
 
 def test_run_reports_an_invalid_project_file_without_a_traceback(project):
