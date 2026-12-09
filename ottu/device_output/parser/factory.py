@@ -28,7 +28,10 @@ class DeviceOutputParserFactory:
         opts = opts if opts is not None else DeviceOutputOpts()
         expected_file = DeviceOutputParserExpected.expected_file_for(test_path)
         if opts.parser is DeviceOutputParserType.EXP_MATCH and expected_file is None:
-            raise FileNotFoundError(f"No expected-output file for {test_path}.")
+            raise FileNotFoundError(
+                f"No expected-output file for {test_path}: "
+                f"expected {test_path.name}.exp next to it."
+            )
         if (
             expected_file is not None
             and opts.parser is not DeviceOutputParserType.UNITY
