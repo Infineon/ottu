@@ -32,7 +32,18 @@ class OttuConfigError(OttuError, ValueError):
 
     def __init__(self, message: str, path: str | Path | None = None) -> None:
         super().__init__(message if path is None else f"{path}: {message}")
+        self.message = message
         self.path = path
+
+    def with_path(self, path: str | Path | None) -> "OttuConfigError":
+        """Return this error naming the file it comes from, if it names none yet.
+
+        A value is often checked far from the file it was read from, by code
+        that cannot know the file; the caller that does adds it here.
+        """
+        if path is None or self.path is not None:
+            return self
+        return OttuConfigError(self.message, path)
 
 
 class OttuInputError(OttuError, ValueError):
