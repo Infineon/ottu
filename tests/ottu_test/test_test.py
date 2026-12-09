@@ -1,6 +1,7 @@
 """Test execution and option tests."""
 
 from pathlib import Path
+from re import compile as compile_regex
 
 import pytest
 from ottu.backend.backend import Backend, BackendCmd
@@ -8,13 +9,14 @@ from ottu.backend.result import BackendCmdOutput, BackendCmdResult
 from ottu.device import Device, DeviceAccessSerial, DeviceInput
 from ottu.device_output import (
     DeviceOutput,
+    DeviceOutputFrameOpts,
     DeviceOutputOpts,
     DeviceOutputParser,
     DeviceOutputParserFactory,
     DeviceOutputParserType,
     DeviceOutputResult,
 )
-from ottu.errors import OttuWarning
+from ottu.errors import OttuInputError, OttuWarning
 from ottu.test import TestOutput, TestPath, TestResult
 from ottu.test.test import Test, TestOpts
 
@@ -539,6 +541,62 @@ def test_test_run_creates_the_parser_before_the_backend_runs(monkeypatch, tmp_pa
     Test(test_path, device=Device(), backend=backend).run()
 
     assert events == ["parser", "backend"]
+
+
+def exp_match_test(tmp_path, *, with_file):
+    test_file = tmp_path / "check.py"
+    if with_file:
+        (tmp_path / "check.py.exp").write_text("PASS\n")
+    options = TestOpts(output=DeviceOutputOpts(parser=DeviceOutputParserType.EXP_MATCH))
+    return Test(TestPath(test_file, test_file, None, "check.py"), options=options)
+
+
+def test_validate_accepts_the_default_options(tmp_path):
+    test_file = tmp_path / "check.py"
+
+    Test(TestPath(test_file, test_file, None, "check.py")).validate()
+
+
+def test_validate_accepts_an_expected_output_match_with_its_file(tmp_path):
+    exp_match_test(tmp_path, with_file=True).validate()
+
+
+def test_validate_rejects_an_expected_output_match_without_its_file(tmp_path):
+    with pytest.raises(OttuInputError) as error:
+        exp_match_test(tmp_path, with_file=False).validate()
+
+    assert str(error.value) == (
+        f"Test 'check.py': No expected-output file for {tmp_path / 'check.py'}: "
+        "expected check.py.exp next to it."
+    )
+
+
+def test_validate_accepts_plain_text_custom_markers(tmp_path):
+    test_file = tmp_path / "check.py"
+    frame = DeviceOutputFrameOpts(
+        begin_marker=compile_regex(r"\s*<<< begin >>>\s*"),
+        end_marker=compile_regex(r"\s*<<< end >>>\s*"),
+    )
+    options = TestOpts(output=DeviceOutputOpts(framed_output_opts=frame))
+
+    Test(TestPath(test_file, test_file, None, "check.py"), options=options).validate()
+
+
+def test_validate_rejects_markers_that_cannot_become_build_definitions(tmp_path):
+    test_file = tmp_path / "check.py"
+    frame = DeviceOutputFrameOpts(begin_marker=compile_regex(r"=== \w+ ==="))
+    options = TestOpts(output=DeviceOutputOpts(framed_output_opts=frame))
+
+    with pytest.raises(OttuInputError) as error:
+        Test(
+            TestPath(test_file, test_file, None, "check.py"), options=options
+        ).validate()
+
+    assert str(error.value) == (
+        r"Test 'check.py': Marker pattern is not plain text: === \w+ ===. "
+        "Custom markers must be plain text, because they are passed to the "
+        "build as definitions."
+    )
 
 
 def test_test_run_fails_before_building_when_no_parser_can_be_created(

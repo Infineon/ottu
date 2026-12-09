@@ -10,6 +10,7 @@ from ottu.device_output import (
     DeviceOutputParserFactory,
     DeviceOutputResult,
 )
+from ottu.errors import OttuInputError
 
 from .path import TestPath
 from .report import (
@@ -48,6 +49,28 @@ class Test:
 
     def __post_init__(self) -> None:
         self.notifier = TestReportNotifier(self.observers)
+
+    def validate(self) -> None:
+        """Reject output options that would make this test an error, before any runs.
+
+        An expected-output file that the parser requires but is missing, and
+        framing markers that cannot become build definitions, would otherwise
+        only show as an ``ERROR`` result of every test that uses them.
+        """
+        name = self.test_path.file_name
+        try:
+            parser = DeviceOutputParserFactory.create(
+                self.test_path.absolute_path, self.options.output
+            )
+        except FileNotFoundError as error:
+            raise OttuInputError(f"Test '{name}': {error}") from error
+        try:
+            parser.opts.target_build_args()
+        except ValueError as error:
+            raise OttuInputError(
+                f"Test '{name}': {error}. Custom markers must be plain text, "
+                "because they are passed to the build as definitions."
+            ) from error
 
     def run(self) -> TestOutput:
         """Run one resolved test, report it as done, and return its output.
