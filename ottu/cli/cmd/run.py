@@ -60,6 +60,13 @@ from ottu.test import TestOutputExporter, TestPathContext, TestResult
     help="Maximum number of concurrent jobs; also applies to plan suites.",
 )
 @click.option(
+    "--retries",
+    default=0,
+    type=click.IntRange(min=0),
+    show_default=True,
+    help="Additional whole-test attempts after a FAIL or ERROR.",
+)
+@click.option(
     "--plan",
     "-P",
     type=click.Path(path_type=Path, exists=True, dir_okay=False),
@@ -75,6 +82,7 @@ def run(
     dev_list: Path | None,
     count: str | None,
     jobs: int,
+    retries: int,
     plan: Path | None,
 ) -> None:
     """Run the main command with the given CLI context."""
@@ -100,6 +108,7 @@ def run(
                 suite_input,
                 dev_list,
                 jobs,
+                retries=retries,
                 backend=backend,
                 observers=observers,
             )
@@ -113,6 +122,7 @@ def run(
             [parse_suite_device_input(value) for value in device],
             dev_list,
             jobs,
+            retries=retries,
             backend=backend,
             observers=observers,
         )

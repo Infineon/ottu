@@ -31,7 +31,8 @@ from ottu.suite.builder import (
     SuiteRoleInputValidator,
 )
 from ottu.suite.suite import RoleCount, Suite, SuiteReplicated, SuiteRole
-from ottu.test import TestPathContext, TestPathInput
+from ottu.test import TestOutput, TestPathContext, TestPathInput
+from ottu.test.test import Test
 
 
 @pytest.fixture(autouse=True)
@@ -239,6 +240,37 @@ def test_run_discovers_default_test_directory(project):
     assert result.exit_code == 0
     assert "check.py" in result.output
     assert "PASS" in result.output
+
+
+def test_run_retries_an_error_when_retries_are_requested(project, monkeypatch):
+    root, _ = project
+    add_test(root)
+    attempts = []
+
+    def execute(test, *_args):
+        attempts.append(test.test_path.file_name)
+        if len(attempts) == 1:
+            return TestOutput.from_error("transient device error")
+        return TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
+
+    monkeypatch.setattr(Test, "_execute", execute)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "--working-dir",
+            str(root),
+            "run",
+            "--device",
+            "board-1",
+            "--retries",
+            "1",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert attempts == ["check.py", "check.py"]
+    assert "check.py  PASS" in result.output
 
 
 def test_run_goes_on_and_warns_when_the_results_cannot_be_saved(project):
@@ -786,6 +818,33 @@ def test_run_plan_runs_every_suite(plan_file):
     assert result.output.endswith(
         "> plan summary : all 2 suites passed\n" + "═" * 36 + "\n"
     )
+
+
+def test_run_plan_passes_retries_to_suites(plan_file, monkeypatch):
+    root, path = plan_file
+    attempts = []
+
+    def execute(test, *_args):
+        attempts.append(test.test_path.file_name)
+        if len(attempts) == 1:
+            return TestOutput.from_error("transient device error")
+        return TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
+
+    monkeypatch.setattr(Test, "_execute", execute)
+
+    result = run_plan(
+        root,
+        path,
+        "--device",
+        "board-1",
+        "--retries",
+        "1",
+        "first",
+    )
+
+    assert result.exit_code == 0
+    assert attempts == ["a.py", "a.py"]
+    assert "a.py  PASS" in result.output
 
 
 def test_run_plan_selects_suites_by_name(plan_file):
