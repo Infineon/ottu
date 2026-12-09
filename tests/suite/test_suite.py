@@ -9,8 +9,13 @@ from ottu.device import (
     Device,
     DeviceAccessSerial,
 )
-from ottu.device_output import DeviceOutput, DeviceOutputResult
-from ottu.errors import InsufficientDevicesError, OttuWarning
+from ottu.device_output import (
+    DeviceOutput,
+    DeviceOutputOpts,
+    DeviceOutputParserType,
+    DeviceOutputResult,
+)
+from ottu.errors import InsufficientDevicesError, OttuInputError, OttuWarning
 from ottu.suite.report import SuiteReport, SuiteReportNotifier, SuiteSkipNotifier
 from ottu.suite.suite import (
     RoleCount,
@@ -40,6 +45,11 @@ def make_suite(*, kind=SuiteSequential, devices=(), **values):
 def make_report(name, status):
     path = TestPath(name, name, None, name)
     return TestReport(path, status)
+
+
+def path_of(name):
+    """Describe a test file that has no directory, with real paths."""
+    return TestPath(Path(name), Path(name), None, name)
 
 
 def test_suite_is_abstract():
@@ -468,8 +478,8 @@ def test_sequential_runner_uses_one_resolved_device_for_all_tests(monkeypatch):
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
     device = Device(name="board-1")
     tests = [
-        Test(TestPath("first.py", "first.py", None, "first.py")),
-        Test(TestPath("second.py", "second.py", None, "second.py")),
+        Test(path_of("first.py")),
+        Test(path_of("second.py")),
     ]
     executed: list[Test] = []
 
@@ -565,10 +575,7 @@ def test_suite_runs_jobs_in_parallel(monkeypatch):
             events.append(("join", self.args[0]))
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
-    tests = [
-        Test(TestPath(f"test-{index}.py", f"test-{index}.py", None, "test.py"))
-        for index in range(4)
-    ]
+    tests = [Test(path_of(f"test-{index}.py")) for index in range(4)]
 
     make_suite(
         options=SuiteOpts(jobs=2),
@@ -619,10 +626,7 @@ def test_suite_raises_when_a_job_process_fails(monkeypatch):
             pass
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
-    tests = [
-        Test(TestPath(f"test-{index}.py", f"test-{index}.py", None, "test.py"))
-        for index in range(2)
-    ]
+    tests = [Test(path_of(f"test-{index}.py")) for index in range(2)]
 
     with pytest.raises(RuntimeError, match="jobs failed"):
         make_suite(
@@ -688,11 +692,11 @@ def test_roled_runner_starts_requested_process_count(monkeypatch):
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
     server = Test(
-        TestPath("server.py", "server.py", None, "server.py"),
+        path_of("server.py"),
         options=TestOpts(role="server"),
     )
     client = Test(
-        TestPath("client.py", "client.py", None, "client.py"),
+        path_of("client.py"),
         options=TestOpts(role="client"),
     )
 
@@ -738,7 +742,7 @@ def test_replicated_runner_starts_requested_process_count(monkeypatch):
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
     backend = Backend.from_mapping({"program": {"command": "true"}})
     first = Test(
-        TestPath("first.py", "first.py", None, "first.py"),
+        path_of("first.py"),
         TestOpts(),
         backend=backend,
     )
@@ -783,12 +787,12 @@ def test_replicated_runner_runs_each_test_file_as_a_parallel_group(monkeypatch):
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
     backend = Backend.from_mapping({"program": {"command": "true"}})
     first = Test(
-        TestPath("first.py", "first.py", None, "first.py"),
+        path_of("first.py"),
         TestOpts(),
         backend=backend,
     )
     second = Test(
-        TestPath("second.py", "second.py", None, "second.py"),
+        path_of("second.py"),
         TestOpts(),
         backend=backend,
     )
@@ -841,11 +845,10 @@ def test_replicated_runner_routes_single_tests_through_a_sub_suite(monkeypatch):
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
     backend = Backend.from_mapping({"program": {"command": "true"}})
     second = Test(
-        TestPath("second.py", "second.py", None, "second.py"),
+        path_of("second.py"),
         TestOpts(),
         backend=backend,
     )
-
     make_suite(
         options=SuiteOpts(),
         tests=[second],
@@ -876,7 +879,7 @@ def test_replicated_runner_raises_when_a_process_fails(monkeypatch):
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
     monkeypatch.setattr(Device, "is_connected", lambda self: True)
     test = Test(
-        TestPath("failed.py", "failed.py", None, "failed.py"),
+        path_of("failed.py"),
         TestOpts(),
     )
 
@@ -907,7 +910,7 @@ def test_roled_runner_raises_when_a_process_fails(monkeypatch):
 
     monkeypatch.setattr("ottu.suite.suite.Process", FakeProcess)
     test = Test(
-        TestPath("failed.py", "failed.py", None, "failed.py"),
+        path_of("failed.py"),
         TestOpts(role="server"),
     )
 
@@ -973,6 +976,44 @@ def test_sequential_suite_goes_on_after_a_test_that_raises(monkeypatch):
         TestResult.PASS,
     ]
     assert reports[0].output.lines == ("RuntimeError: boom",)
+
+
+def test_run_rejects_a_test_whose_options_cannot_work_before_touching_a_device(
+    monkeypatch, tmp_path
+):
+    booked = []
+    monkeypatch.setattr(
+        SuiteSequential, "_book_devices", lambda self: booked.append(True) or []
+    )
+    options = TestOpts(output=DeviceOutputOpts(parser=DeviceOutputParserType.EXP_MATCH))
+    test_file = tmp_path / "missing-exp.py"
+    suite = SuiteSequential(
+        tests=[
+            request_test("fine.py"),
+            Test(
+                TestPath(test_file, test_file, None, "missing-exp.py"), options=options
+            ),
+        ]
+    )
+
+    with pytest.raises(
+        OttuInputError, match="Test 'missing-exp.py': No expected-output"
+    ):
+        suite.run()
+
+    assert booked == []
+
+
+def test_run_validates_every_test_then_goes_on_to_book_the_devices(monkeypatch):
+    validated = []
+    monkeypatch.setattr(Test, "validate", lambda self: validated.append(self.test_path))
+    monkeypatch.setattr(SuiteSequential, "_book_devices", lambda self: [])
+    monkeypatch.setattr(SuiteSequential, "_runner", lambda self, devices: ["ran"])
+
+    reports = SuiteSequential(tests=[request_test("a.py"), request_test("b.py")]).run()
+
+    assert [path.file_name for path in validated] == ["a.py", "b.py"]
+    assert reports == ["ran"]
 
 
 def test_run_test_runs_the_given_test():
