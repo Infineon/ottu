@@ -74,6 +74,30 @@ def test_test_report_prints_the_custom_status_of_a_running_backend_command(capsy
     assert CliOutput._status_color("Compiling test") == "blue"
 
 
+def test_suite_errored_prints_the_suite_name_in_red_and_the_reason():
+    class CaptureConsole:
+        renderables = []
+
+        def print(self, renderable, **kwargs):
+            self.renderables.append(renderable)
+
+    console = CaptureConsole()
+    progress = CliOutput(console=console)
+    progress.suite_errored("uno-test", "Not connected: uno.")
+
+    separator = console.renderables[0]
+    assert str(separator) == "─" * len("> suite : uno-test   ERROR")
+    suite_line = console.renderables[1]
+    assert str(suite_line) == "> suite : uno-test   ERROR"
+    assert suite_line.spans[-1].style == "red"
+    assert console.renderables[2] == separator
+    assert [str(item) for item in console.renderables[3:]] == [
+        "  ┌ error",
+        "  │ Not connected: uno.",
+        "  └",
+    ]
+
+
 def test_suite_skipped_prints_the_suite_name_and_status():
     class CaptureConsole:
         renderables = []
