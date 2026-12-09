@@ -30,7 +30,10 @@ No device found
 ---------------
 
 ``Suite needs 1 connected devices, but only 0 matched.`` (or *N* and *M*)
-   No connected device matches. Check, in this order:
+   No connected device matches. The message ends with ``Not connected:`` and the
+   listed boards that are absent, with their ``uid`` and port, so you know which
+   to look for. In a plan, only that suite is reported as ``ERROR`` and the other
+   suites still run; the command exits with status ``1``. Check, in this order:
 
    - the board is plugged in and visible to the system;
    - its serial number matches the ``uid`` of the device list
@@ -41,7 +44,22 @@ No device found
 
 ``Suite needs N devices, but only M matched.``
    The device list contains fewer matching entries than the run needs. Both
-   ``--count`` and ``--jobs`` multiply the number of devices needed.
+   ``--count`` and ``--jobs`` multiply the number of devices needed. With a plan,
+   a suite that the list cannot serve is skipped, except when ``--count`` or
+   ``--jobs`` caused it, which ends with ``Suite '...' fits this bench without
+   --jobs.``: lower the option.
+
+``Every selected suite was skipped, so nothing can run: ...``, ``The plan has no suite to run ...``
+   A run where no suite of the plan can run is an error, so that a job does not
+   pass with nothing tested. The first message lists the skipped suites: their
+   devices are not in your device list, or ``--device`` conflicts with them. The
+   second means that the plan has no suite, or that the selection and
+   ``--exclude`` left none.
+
+``Suite '...' was selected by name but cannot run: ...``
+   You named this suite exactly, so it is not skipped quietly. The rest of the
+   message tells why: too few matching devices in the list, or no ``--device``
+   that fits what it requires.
 
 ``At least one device is required.``
    There is neither ``--dev-list`` nor ``--device``. Provide one.
@@ -49,9 +67,11 @@ No device found
 ``Role '...' needs N connected devices, but only M matched.``
    The same problem for a role suite; each role needs its own devices.
 
-``Device address '...' does not match UID '...'.``
-   The ``address`` and ``uid`` of a device entry do not belong to the same port.
-   Remove the ``address`` to let ottu find the port from the ``uid``.
+``Device address '...' does not match UID '...': ...``
+   The ``address`` and ``uid`` of a device entry do not belong to the same port,
+   or the board is on another port. The error stops the run (in a plan, only the
+   suite that uses the device). Remove the ``address`` to let ottu find the port
+   from the ``uid``.
 
 ``Unsupported serial address '...'.``
    Only ``/dev/ttyACM*``, ``/dev/ttyUSB*`` and ``COM*`` ports are supported.

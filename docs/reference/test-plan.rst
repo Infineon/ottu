@@ -105,4 +105,5 @@ key.
    ``identifier`` is not allowed.
 
 A suite is skipped when the device list has too few devices matching what it
-requires.
+requires. A suite whose devices are listed but not connected is reported as
+``ERROR`` instead; see :doc:`/user-guide/test-plans`.

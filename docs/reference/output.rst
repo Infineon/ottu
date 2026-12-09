@@ -44,7 +44,9 @@ Once ``done``, the status is replaced in the report by the result:
        out, the device could not be opened or was lost while it was read, or an
        unexpected error stopped the test.
 
-A suite skipped by a test plan is reported with ``SKIP``. The summary of a suite
+A suite skipped by a test plan is reported with ``SKIP``. A suite of a plan that
+cannot start because its listed devices are not connected is reported with
+``ERROR`` and the reason, and the next suites still run. The summary of a suite
 is a line that starts with ``> summary :`` and a verdict: ``all 3 tests passed``,
 ``only 2 out of 3 tests passed``, ``all 3 tests failed``, ``all 3 tests errored``
 or, when no test passed and the results are mixed, ``none of the 3 tests
@@ -57,7 +59,7 @@ of verdict on the suites, for example ``> plan summary : only 2 out of 4 suites
 passed``. Unless every suite passed, the suite names follow in lines grouped as
 ``passed``, ``skipped``, ``unverified``, ``incomplete``, ``failed`` and
 ``errored``. A suite is ``failed`` if one of its tests failed, ``errored`` if one
-errored, ``incomplete`` if one did not reach a result, and ``unverified`` if one
+errored or it could not start, ``incomplete`` if one did not reach a result, and ``unverified`` if one
 is unverified or it has no tests. Passed is green, skipped and unverified are
 yellow, incomplete is grey, and failed and errored are red.
 

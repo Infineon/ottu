@@ -59,9 +59,11 @@ command, for example ``ERROR (flash)``. For example, in a shell script:
    ottu run --plan plan.yaml --dev-list bench.yaml | tee ottu.log
    if grep -qE ' (FAIL|ERROR)( \(.*\))? *$' ottu.log; then exit 1; fi
 
-An error that is not a test failure, such as a missing device or an invalid file,
-stops the run and makes the command exit with a non-zero status. A build or flash
-command that fails does not stop the run.
+An error that is not a test failure, such as an invalid file or a device that is
+missing without a plan, stops the run and makes the command exit with the status
+``2``. In a plan, a suite whose listed devices are not connected is reported as
+``ERROR``, the other suites still run, and the command exits with the status
+``1``. A build or flash command that fails does not stop the run.
 
 Scripting with the device list
 ------------------------------
