@@ -2,6 +2,7 @@
 
 import pytest
 from ottu.cli.parse import parse_suite_count, parse_suite_device_input
+from ottu.errors import OttuInputError
 from ottu.plan import Plan, PlanSuiteInput, PlanTestInput
 from ottu.suite.suite import RoleCount, Suite, SuiteReplicated, SuiteRole
 from ottu.test import TestPathContext, TestReport
@@ -22,13 +23,27 @@ def named(name, **values):
     return PlanSuiteInput(name=name, **values)
 
 
-def build_suites(plan, selectors=(), exclude=(), *, context, devices=(), dev_list=None):
+def build_suites(
+    plan,
+    selectors=(),
+    exclude=(),
+    *,
+    context,
+    devices=(),
+    dev_list=None,
+    count=None,
+    jobs=1,
+    observers=(),
+):
     return plan.build_suites(
         context,
         selectors,
         exclude,
+        count=parse_suite_count(count) if count else None,
         device_inputs=[parse_suite_device_input(value) for value in devices],
         dev_list=dev_list,
+        jobs=jobs,
+        observers=observers,
     )
 
 
@@ -243,7 +258,7 @@ def test_plan_build_suites_skips_suites_that_conflict_with_cli_devices(
     ]
 
 
-def test_plan_build_suites_skips_every_suite_when_no_cli_device_applies(
+def test_plan_build_suites_raises_when_no_cli_device_applies_to_any_suite(
     tmp_path, context
 ):
     (tmp_path / "check.py").touch()
@@ -252,15 +267,127 @@ def test_plan_build_suites_skips_every_suite_when_no_cli_device_applies(
     )
     observer = RecordingObserver()
 
-    assert (
+    with pytest.raises(OttuInputError, match="Every selected suite was skipped.*: a"):
         plan.build_suites(
             context,
             device_inputs=[parse_suite_device_input("name=uno")],
             observers=[observer],
         )
-        == []
-    )
+
     assert observer.skipped == ["a"]
+
+
+def two_suites(tmp_path, **second):
+    """A plan whose suite ``a`` needs a board the bench lacks, and ``b`` any."""
+    (tmp_path / "check.py").touch()
+    return Plan(
+        [
+            named("a", tests="check.py", requires={"device": [{"name": "other"}]}),
+            named("b", tests="check.py", **second),
+        ]
+    )
+
+
+def test_plan_build_suites_skips_a_glob_selected_suite_the_bench_cannot_serve(
+    tmp_path, context, dev_list
+):
+    observer = RecordingObserver()
+
+    suites = build_suites(
+        two_suites(tmp_path),
+        ["*"],
+        context=context,
+        dev_list=dev_list,
+        observers=[observer],
+    )
+
+    assert [suite.name for suite in suites] == ["b"]
+    assert observer.skipped == ["a"]
+
+
+def test_plan_build_suites_errors_for_a_suite_named_exactly_that_cannot_run(
+    tmp_path, context, dev_list
+):
+    with pytest.raises(OttuInputError) as error:
+        build_suites(two_suites(tmp_path), ["a"], context=context, dev_list=dev_list)
+
+    assert str(error.value) == (
+        "Suite 'a' was selected by name but cannot run: "
+        "Suite needs 1 devices, but only 0 matched."
+    )
+
+
+def test_plan_build_suites_errors_for_a_named_suite_that_no_cli_device_fits(
+    tmp_path, context, dev_list
+):
+    with pytest.raises(OttuInputError, match="'a' was selected by name.*--device"):
+        build_suites(
+            two_suites(tmp_path),
+            ["a"],
+            context=context,
+            devices=["name=uno"],
+            dev_list=dev_list,
+        )
+
+
+@pytest.mark.parametrize(
+    ("options", "blamed"),
+    [
+        ({"jobs": 3}, "--jobs"),
+        ({"count": "3"}, "--count"),
+        ({"count": "2", "jobs": 2}, "--count and --jobs"),
+    ],
+)
+def test_plan_build_suites_errors_when_a_cli_option_asks_for_too_many_devices(
+    tmp_path, context, dev_list, options, blamed
+):
+    plan = two_suites(tmp_path)
+
+    with pytest.raises(OttuInputError) as error:
+        build_suites(plan, ["b"], context=context, dev_list=dev_list, **options)
+
+    assert str(error.value).endswith(f"Suite 'b' fits this bench without {blamed}.")
+    assert "matched." in str(error.value)
+
+
+def test_plan_build_suites_accepts_a_cli_option_the_devices_can_serve(
+    tmp_path, context, dev_list
+):
+    suites = build_suites(
+        two_suites(tmp_path), ["b"], context=context, dev_list=dev_list, jobs=2
+    )
+
+    assert [suite.name for suite in suites] == ["b"]
+
+
+def test_plan_build_suites_skips_a_count_of_the_plan_that_the_bench_cannot_serve(
+    tmp_path, context, dev_list
+):
+    (tmp_path / "check.py").touch()
+    plan = Plan(
+        [
+            named("big", tests="check.py", count=3),
+            named("small", tests="check.py", count=1),
+        ]
+    )
+    observer = RecordingObserver()
+
+    suites = build_suites(
+        plan, context=context, dev_list=dev_list, jobs=2, observers=[observer]
+    )
+
+    assert [suite.name for suite in suites] == ["small"]
+    assert observer.skipped == ["big"]
+
+
+@pytest.mark.parametrize("exclude", [(), ("a",)])
+def test_plan_build_suites_errors_when_the_plan_has_no_suite_to_run(
+    tmp_path, context, exclude
+):
+    plan = Plan([named("a")]) if exclude else Plan([])
+
+    with pytest.raises(OttuInputError, match="The plan has no suite to run"):
+        build_suites(plan, exclude=exclude, context=context)
 
 
 def test_plan_build_suites_keeps_the_position_of_skipped_suites_in_default_names(
@@ -301,7 +428,12 @@ def test_plan_build_suites_matches_requires_with_list_values(
     (wifi,) = build_suites(plan, ["a"], context=context, dev_list=dev_list)
 
     assert [device.name for device in wifi.device_pool[None]] == ["uno"]
-    assert build_suites(plan, ["b"], context=context, dev_list=dev_list) == []
+    observer = RecordingObserver()
+    suites = build_suites(
+        plan, context=context, dev_list=dev_list, observers=[observer]
+    )
+    assert [suite.name for suite in suites] == ["a"]
+    assert observer.skipped == ["b"]
 
 
 @pytest.mark.parametrize("value", ["a,b", "[x]", "{x}"])
@@ -787,14 +919,13 @@ def test_plan_build_suites_skips_a_role_suite_when_one_role_conflicts(
         ]
     )
 
-    suites = build_suites(
-        plan,
-        context=context,
-        devices=["role=server,name=uno", "role=client,name=uno"],
-        dev_list=dev_list,
-    )
-
-    assert suites == []
+    with pytest.raises(OttuInputError, match="nothing can run: roles"):
+        build_suites(
+            plan,
+            context=context,
+            devices=["role=server,name=uno", "role=client,name=uno"],
+            dev_list=dev_list,
+        )
 
 
 def test_plan_build_suites_skips_a_role_suite_when_a_role_has_no_matching_device(
@@ -815,4 +946,5 @@ def test_plan_build_suites_skips_a_role_suite_when_a_role_has_no_matching_device
         ]
     )
 
-    assert build_suites(plan, context=context, dev_list=dev_list) == []
+    with pytest.raises(OttuInputError, match="nothing can run: roles"):
+        build_suites(plan, context=context, dev_list=dev_list)

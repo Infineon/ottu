@@ -806,10 +806,89 @@ def test_run_plan_command_count_overrides_the_plan(plan_file):
         root, path, "--device", "board-1", "--device", "board-2", "--count", "2"
     )
 
-    assert one_device.exit_code == 0
-    assert "> suite : first   SKIP" in one_device.output
-    assert "> suite : second   SKIP" in one_device.output
+    assert one_device.exit_code == 2
+    assert "Error: Suite needs 2 devices, but only 1 matched." in one_device.output
+    assert "Suite 'first' fits this bench without --count." in one_device.output
+    assert "SKIP" not in one_device.output
     assert two_devices.exit_code == 0
+
+
+@pytest.fixture
+def half_plugged_bench(project, monkeypatch):
+    """List two boards of which only ``uno`` is plugged in, and plan one suite each."""
+    root, _ = project
+    (root / "a.py").touch()
+    (root / "b.py").touch()
+    (root / "devs.yaml").write_text(
+        "version: 1\ndevices:\n"
+        "  - {name: uno, uid: abcdef01}\n"
+        "  - {name: nano, uid: abcdef02}\n",
+        encoding="utf-8",
+    )
+    (root / "plan.yml").write_text(
+        "version: 1\nsuites:\n"
+        "  - name: first\n    tests: a.py\n    requires: {device: {name: nano}}\n"
+        "  - name: second\n    tests: b.py\n    requires: {device: {name: uno}}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "ottu.device.DeviceAccessSerial.is_connected",
+        lambda self: self.uid == "abcdef01",
+    )
+    monkeypatch.setattr("ottu.device.DeviceAccessSerial.acquire", lambda self: self)
+    monkeypatch.setattr(
+        "ottu.device.DeviceAccessSerial.connect",
+        lambda self, config: type(
+            "Connection", (), {"readline": lambda self: b"", "close": lambda self: None}
+        )(),
+    )
+    return root
+
+
+def test_run_plan_errors_a_suite_with_an_unplugged_board_and_runs_the_others(
+    half_plugged_bench,
+):
+    root = half_plugged_bench
+
+    result = run_plan(root, root / "plan.yml", "--dev-list", str(root / "devs.yaml"))
+
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output
+    assert "> suite : first   ERROR" in result.output
+    assert (
+        "  │ Suite needs 1 connected devices, but only 0 matched. "
+        "Not connected: nano (uid abcdef02)." in result.output
+    )
+    assert "b.py" in result.output
+    assert "> plan summary : none of the 2 suites passed" in result.output
+    assert " - unverified : second" in result.output
+    assert " - errored    : first" in result.output
+
+
+def test_run_without_a_plan_errors_when_a_listed_board_is_unplugged(
+    half_plugged_bench,
+):
+    root = half_plugged_bench
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "--working-dir",
+            str(root),
+            "run",
+            "a.py",
+            "--dev-list",
+            str(root / "devs.yaml"),
+            "--device",
+            "name=nano",
+        ],
+    )
+
+    assert result.exit_code == 2
+    assert result.output == (
+        "Error: Suite needs 1 connected devices, but only 0 matched. "
+        "Not connected: nano (uid abcdef02).\n"
+    )
 
 
 def test_run_plan_gives_the_jobs_to_the_suites(plan_file):
@@ -1851,7 +1930,9 @@ def test_build_suites_skips_insufficient_devices_for_a_count(tmp_path):
         "  - name: all\n"
         "    tests: '*.py'\n"
         "    exclude: b.py\n"
-        "    count: 2\n",
+        "    count: 2\n"
+        "  - name: one\n"
+        "    tests: b.py\n",
     )
 
     suites = Plan.from_file(plan).build_suites(
@@ -1859,7 +1940,7 @@ def test_build_suites_skips_insufficient_devices_for_a_count(tmp_path):
         device_inputs=[suite_device_input(name="board-1")],
     )
 
-    assert suites == []
+    assert [suite.name for suite in suites] == ["one"]
 
 
 def test_build_suites_builds_a_role_suite_with_the_counts_of_its_roles(
