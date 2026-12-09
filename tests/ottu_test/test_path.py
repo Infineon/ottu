@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from ottu.errors import OttuConfigError, OttuInputError
 from ottu.test import (
     TestPath,
     TestPathContext,
@@ -116,26 +117,56 @@ def test_test_path_context_rejects_missing_project_root(tmp_path):
 
 @pytest.mark.parametrize("test_dirs", [(), ("",)])
 def test_test_path_context_rejects_empty_test_directories(test_dirs):
-    with pytest.raises(ValueError, match="Test directories"):
+    with pytest.raises(ValueError, match="test_dirs must contain"):
         TestPathContext(test_dirs=test_dirs)
 
 
 @pytest.mark.parametrize("patterns", [[], ["  "]])
 def test_test_path_context_rejects_empty_include_patterns(patterns):
-    with pytest.raises(ValueError, match="Test include patterns"):
+    with pytest.raises(ValueError, match="test_include_patterns must contain"):
         TestPathContext(test_include_patterns=patterns)
 
 
 @pytest.mark.parametrize("patterns", [[""], ["/tmp/*.ino"], ["../*.ino"]])
 def test_test_path_context_rejects_invalid_include_patterns(patterns):
-    with pytest.raises(ValueError, match="Test include patterns"):
+    with pytest.raises(ValueError, match="test_include_patterns must"):
         TestPathContext(test_include_patterns=patterns)
 
 
 @pytest.mark.parametrize("patterns", [[""], ["/tmp/*.ino"], ["../*.ino"]])
 def test_test_path_context_rejects_invalid_exclude_patterns(patterns):
-    with pytest.raises(ValueError, match="Test exclude patterns"):
+    with pytest.raises(ValueError, match="test_exclude_patterns must"):
         TestPathContext(test_exclude_patterns=patterns)
+
+
+@pytest.mark.parametrize(
+    ("setting", "problem"),
+    [
+        ("test_dirs: ['']", "test_dirs must contain non-empty paths."),
+        ("test_include_patterns: ['/x']", "test_include_patterns must contain rel"),
+        ("test_exclude_patterns: ['../x']", "test_exclude_patterns must not escape"),
+    ],
+)
+def test_test_path_context_load_names_the_project_file_of_a_bad_setting(
+    tmp_path, setting, problem
+):
+    ottu_file = tmp_path / ".ottu"
+    ottu_file.write_text(f"version: 1\nbackend: debug\n{setting}\n", encoding="utf-8")
+
+    with pytest.raises(OttuConfigError, match=problem) as error:
+        TestPathContext.load(working_dir=tmp_path, project_root=tmp_path)
+
+    assert error.value.path == ottu_file
+    assert str(error.value).startswith(f"{ottu_file}: ")
+
+
+def test_test_path_context_load_does_not_blame_the_project_file_for_other_errors(
+    tmp_path,
+):
+    (tmp_path / ".ottu").write_text("version: 1\nbackend: debug\n", encoding="utf-8")
+
+    with pytest.raises(OttuInputError, match="Working directory does not exist"):
+        TestPathContext.load(working_dir=tmp_path / "missing", project_root=tmp_path)
 
 
 def test_test_path_context_keeps_directory_existing_under_project_root(tmp_path):

@@ -59,13 +59,16 @@ class TestPathContext:
         project_root: str | Path | None = None,
     ) -> "TestPathContext":
         project_config = ProjectConfig.from_project_root(project_root)
-        return cls(
-            working_dir=working_dir,
-            project_root=project_root,
-            test_dirs=tuple(project_config.test_dirs),
-            test_include_patterns=project_config.test_include_patterns,
-            test_exclude_patterns=project_config.test_exclude_patterns,
-        )
+        try:
+            return cls(
+                working_dir=working_dir,
+                project_root=project_root,
+                test_dirs=tuple(project_config.test_dirs),
+                test_include_patterns=project_config.test_include_patterns,
+                test_exclude_patterns=project_config.test_exclude_patterns,
+            )
+        except OttuConfigError as error:
+            raise error.with_path(ProjectConfig.file_for(project_root)) from error
 
     def __post_init__(self) -> None:
         """Validate context arguments and normalize configured test directories."""
@@ -92,7 +95,7 @@ class TestPathContext:
         if not self.test_dirs or any(
             not str(test_dir).strip() for test_dir in self.test_dirs
         ):
-            raise OttuConfigError("Test directories must contain non-empty paths.")
+            raise OttuConfigError("test_dirs must contain non-empty paths.")
 
         roots = [Path(self.working_dir)]
         if self.project_root:
@@ -110,7 +113,7 @@ class TestPathContext:
         """Validate include patterns and require at least one pattern."""
         self._validate_patterns(
             self.test_include_patterns,
-            "Test include patterns",
+            "test_include_patterns",
             allow_empty=False,
         )
 
@@ -118,7 +121,7 @@ class TestPathContext:
         """Validate optional exclude patterns."""
         self._validate_patterns(
             self.test_exclude_patterns,
-            "Test exclude patterns",
+            "test_exclude_patterns",
             allow_empty=True,
         )
 
