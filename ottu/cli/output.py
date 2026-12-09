@@ -132,6 +132,22 @@ class CliOutput:
         self._console.print(suite_line)
         self._console.print(separator, soft_wrap=True)
 
+    def suite_errored(self, name: str, message: str) -> None:
+        """Print a plan suite that could not start, and why.
+
+        Unlike a skipped suite, it applies to this bench: its devices are
+        listed but cannot be used, which is a fault to fix.
+        """
+        self._suite_outcomes.append((name, "errored"))
+        suite_line = Text(f"> suite : {name}   ERROR")
+        suite_line.stylize("blue", 0, len("> suite :"))
+        suite_line.stylize("red", len(suite_line.plain) - len("ERROR"))
+        separator = Text("─" * cell_len(suite_line.plain), style="blue")
+        self._console.print(separator, soft_wrap=True)
+        self._console.print(suite_line)
+        self._console.print(separator, soft_wrap=True)
+        self._print_external_output("error", (message,))
+
     @staticmethod
     def _device_lines(index: int, device: Device) -> tuple[Text, ...]:
         """Format one device as a colored heading and stacked values."""
