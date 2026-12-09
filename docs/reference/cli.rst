@@ -158,15 +158,19 @@ Exit status
 -----------
 
 ``0``
-   The command finished. For ``ottu run`` this does **not** depend on the test
-   results: tests that fail still give ``0``.
+   The command succeeded. For ``ottu run``: every test passed or is
+   ``UNVERIFIED``; suites skipped by a plan do not count.
 
 ``1``
-   An error stopped the command, for example no connected device or an invalid
-   file.
+   ``ottu run``: at least one test ``FAIL``\ ed. This takes precedence over ``2``.
 
 ``2``
-   The command line is invalid, such as an unknown option or a malformed value.
+   ottu could not do what was asked: the command line, a file or a device is
+   invalid or missing, no test was found, a plan suite could not start, or a test
+   is ``ERROR`` (for example a failed build or flash command, or a device lost
+   while the test ran). It is also the status of a usage error of any command.
+
+See :doc:`/user-guide/automation` for how a CI job can use them.
 
 Environment
 -----------

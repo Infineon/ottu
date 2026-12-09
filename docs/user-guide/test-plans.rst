@@ -89,7 +89,7 @@ The device list is what counts for a skip, not what is plugged in. A suite whose
 boards are listed but not connected is not skipped: the bench says it owns them,
 so a missing board is a fault. The suite is reported as ``ERROR``, with the boards
 that are not connected, the other suites still run, and the command exits with
-status ``1`` at the end:
+status ``2`` at the end (``1`` if a test failed too):
 
 .. code-block:: text
 
