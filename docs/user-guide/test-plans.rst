@@ -75,17 +75,39 @@ suites **by name**, and accept glob patterns; ``--exclude`` leaves suites out:
 Naming a suite that does not exist is an error. Suites without a ``name`` run
 as ``Suite 1``, ``Suite 2`` and so on, but cannot be selected.
 
-Skipped suites
---------------
+Skipped suites and errors
+-------------------------
 
-A suite is **skipped**, with a ``SKIP`` heading, when the devices it requires
-are not enough, that is, when the device list has fewer matching devices than the
-suite needs. A plan can therefore describe every bench of your lab, and each
-bench runs only the suites it has boards for. In the plan above, the ``network``
-suite is skipped on a bench without a board of the name it requires.
+A suite is **skipped**, with a ``SKIP`` heading, when it does not apply to the
+bench: the device list has fewer matching devices than the suite needs, or the
+``--device`` options you gave conflict with what it requires. A plan can
+therefore describe every bench of your lab, and each bench runs only the suites
+it has boards for. In the plan above, the ``network`` suite is skipped on a bench
+without a board of the name it requires.
 
-The device list is what counts, not what is plugged in. A suite whose boards are
-listed but not connected is not skipped, but fails when it starts, and the suites after it do not run.
+The device list is what counts for a skip, not what is plugged in. A suite whose
+boards are listed but not connected is not skipped: the bench says it owns them,
+so a missing board is a fault. The suite is reported as ``ERROR``, with the boards
+that are not connected, the other suites still run, and the command exits with
+status ``1`` at the end:
+
+.. code-block:: text
+
+   > suite : network   ERROR
+     ┌ error
+     │ Suite needs 1 connected devices, but only 0 matched. Not connected: nano (uid 1106035A012D2400).
+     └
+
+Some situations are errors, not skips, because the bench is not the reason. They
+stop ottu before any suite runs, with exit status ``2``:
+
+- ``--count`` or ``--jobs`` ask for more devices than the device list has,
+  although the suite fits without them. A count written in the plan itself that
+  the bench cannot serve is still a skip.
+- A suite you named exactly (``ottu run --plan plan.yaml network``) would be
+  skipped. You asked for that suite, so it must run. A glob (``'hello-*'``) or a
+  run of the whole plan may still skip suites.
+- No suite can run: every selected suite is skipped, or none is selected.
 
 Combining a plan with command options
 -------------------------------------
@@ -96,7 +118,8 @@ The options of ``ottu run`` adjust the plan:
    Narrows which suites run and on what. Each ``--device`` is combined, as an
    additional condition, with every device a suite requires. A suite for which
    the combination is impossible, such as a different ``name``, or that has too
-   few matching devices, is skipped. For example, with ``--device features=gpio``
+   few matching devices, is skipped (an error if you named that suite exactly).
+   For example, with ``--device features=gpio``
    every suite uses only ``gpio`` boards, and a suite that requires another board
    name is skipped.
 

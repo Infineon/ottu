@@ -287,7 +287,8 @@ A **test plan** is a YAML file that defines several named suites, run with
 ``ottu run --plan``. Each suite lists its tests and the devices it requires. A
 suite whose requirements no available device satisfies is **skipped**
 (``SKIP``) instead of failing the run. This lets one plan serve benches that own
-different boards. The format is in :doc:`/reference/test-plan`, and
+different boards. A suite whose boards are listed but not connected is not
+skipped: it is reported as ``ERROR`` and the command exits with status ``1``. The format is in :doc:`/reference/test-plan`, and
 :doc:`/user-guide/test-plans` shows how plans are used.
 
 When a plan is used, the test arguments of ``ottu run`` select suites by name

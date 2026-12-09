@@ -56,7 +56,7 @@ Builds, flashes and runs tests, and reports the results. See
    list. With the form ``role=ROLE,...`` it is assigned to a role. With
    ``--plan``, it is combined with the devices every suite requires; suites it
    conflicts with, or that have too few matching devices in ``--dev-list``, are
-   skipped.
+   skipped, unless the suite was named exactly, which is an error.
 
 ``--dev-list PATH``
    The device list (see :doc:`device-list`) that ``--device`` values are
@@ -65,11 +65,14 @@ Builds, flashes and runs tests, and reports the results. See
 ``--count COUNT``, ``-c COUNT``
    How many times each test is repeated, on that many distinct devices, as a
    *count*. For role tests, a count per role. With ``--plan``, it replaces the
-   counts of the plan.
+   counts of the plan. If the device list cannot serve it although it could serve
+   the suite without it, that is an error, not a skip.
 
 ``--jobs INTEGER``, ``-j INTEGER``
    The maximum number of concurrent jobs, at least 1. The default is 1. With
-   ``--plan``, it applies to each suite. Not supported for role tests.
+   ``--plan``, it applies to each suite, and is an error, not a skip, when the
+   device list cannot serve it although it could serve the suite without it. Not
+   supported for role tests.
 
 ``--plan FILE``, ``-P FILE``
    A test plan (see :doc:`test-plan`) whose suites are run. The file must exist.
