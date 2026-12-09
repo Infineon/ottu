@@ -74,6 +74,13 @@ Builds, flashes and runs tests, and reports the results. See
    device list cannot serve it although it could serve the suite without it. Not
    supported for role tests.
 
+``--retries INTEGER``
+   The number of additional whole-test attempts after a ``FAIL`` or ``ERROR``.
+   The default is 0. Retries apply to each test execution independently, except
+   in role-based suites, where all roles are rerun together if any role fails or
+   errors. ``UNVERIFIED`` results are not retried. Backend command retries are
+   separate and remain controlled by the backend definition.
+
 ``--plan FILE``, ``-P FILE``
    A test plan (see :doc:`test-plan`) whose suites are run. The file must exist.
 
@@ -153,6 +160,13 @@ Count
 ~~~~~
 
 A positive integer, or ``ROLE=COUNT[,ROLE=COUNT...]`` for role tests.
+
+Retries
+~~~~~~~
+
+A non-negative integer. The number is additional attempts: ``--retries 2``
+allows up to three complete executions of a test. Each attempt reconnects to
+the device and reruns the backend sequence before observing test output.
 
 Exit status
 -----------

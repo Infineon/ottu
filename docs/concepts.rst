@@ -168,11 +168,16 @@ A **backend** knows how to build a test and program it onto a device. It is a
 set of command templates that ottu runs for every test:
 
 ``build``
-   Builds the test. It is run once and is never retried.
+   Builds the test. It runs once per whole-test attempt.
 
 ``program``
-   Flashes the device. It is retried, up to three times by default, because
+   Flashes the device. It is retried, up to three attempts by default, because
    programming can fail for transient reasons such as a dropped USB transfer.
+
+The backend retries each command independently. The ``--retries`` option of
+``ottu run`` is a separate whole-test retry: after a test returns ``FAIL`` or
+``ERROR``, it reconnects and runs the complete backend sequence again. This
+means a build is repeated when a whole-test retry is requested.
 
 The commands may use placeholders, such as the test path and the name of the
 device, which ottu fills in per test and device. They are listed in
