@@ -16,8 +16,11 @@ from ottu.cli.parse import (
 )
 from ottu.device import Device, DeviceInput
 from ottu.device_output import (
+    DeviceOutput,
     DeviceOutputOpts,
+    DeviceOutputParser,
     DeviceOutputParserFactory,
+    DeviceOutputResult,
 )
 from ottu.plan import Plan
 from ottu.suite.builder import (
@@ -359,7 +362,7 @@ def test_run_writes_captured_output_to_results_directory(project, monkeypatch):
         ["--working-dir", str(root), "run", "--device", "board-1", "check.py"],
     )
 
-    assert result.exit_code == 0
+    assert result.exit_code == 1
     assert (root / "tests" / "results" / "check.py.out").read_text(
         encoding="utf-8"
     ) == "unity failure detail\n"
@@ -852,7 +855,7 @@ def test_run_plan_errors_a_suite_with_an_unplugged_board_and_runs_the_others(
 
     result = run_plan(root, root / "plan.yml", "--dev-list", str(root / "devs.yaml"))
 
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "Traceback" not in result.output
     assert "> suite : first   ERROR" in result.output
     assert (
@@ -863,6 +866,66 @@ def test_run_plan_errors_a_suite_with_an_unplugged_board_and_runs_the_others(
     assert "> plan summary : none of the 2 suites passed" in result.output
     assert " - unverified : second" in result.output
     assert " - errored    : first" in result.output
+
+
+def run_on_the_half_plugged_bench(root, *args):
+    return CliRunner().invoke(
+        cli,
+        [
+            "--working-dir",
+            str(root),
+            "run",
+            *args,
+            "--dev-list",
+            str(root / "devs.yaml"),
+        ],
+    )
+
+
+def test_run_exits_with_0_when_a_test_is_unverified(half_plugged_bench):
+    root = half_plugged_bench
+
+    result = run_on_the_half_plugged_bench(root, "b.py", "--device", "name=uno")
+
+    assert "UNVERIFIED" in result.output
+    assert result.exit_code == 0
+
+
+def test_run_exits_with_2_when_a_backend_command_fails(project):
+    root, _ = project
+    (root / "tests").mkdir()
+    (root / "tests" / "check.py").touch()
+    (root / "backend.yml").write_text(
+        "build:\n  command: sh -c 'exit 1'\n", encoding="utf-8"
+    )
+    (root / ".ottu").write_text(
+        "version: 1\ntest_dirs: [tests]\nbackend: backend.yml\n", encoding="utf-8"
+    )
+
+    result = CliRunner().invoke(
+        cli, ["--working-dir", str(root), "run", "--device", "board-1"]
+    )
+
+    assert "ERROR (build)" in result.output
+    assert result.exit_code == 2
+
+
+def test_run_exits_with_1_when_a_failed_test_comes_with_an_errored_suite(
+    half_plugged_bench, monkeypatch
+):
+    root = half_plugged_bench
+    monkeypatch.setattr(
+        DeviceOutputParser,
+        "parse",
+        lambda self, connection: DeviceOutput(("boom\n",), DeviceOutputResult.FAIL),
+    )
+
+    result = run_plan(root, root / "plan.yml", "--dev-list", str(root / "devs.yaml"))
+
+    assert "> suite : first   ERROR" in result.output
+    assert " - failed     : second" in result.output
+    assert " - errored    : first" in result.output
+    assert result.exit_code == 1
 
 
 def test_run_without_a_plan_errors_when_a_listed_board_is_unplugged(

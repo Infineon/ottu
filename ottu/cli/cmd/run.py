@@ -12,10 +12,11 @@ from ottu.cli.parse import (
     parse_suite_device_input,
     parse_suite_input,
 )
+from ottu.cli.status import run_status
 from ottu.errors import OttuError
 from ottu.plan import Plan
 from ottu.suite.builder import SuiteBuilder
-from ottu.test import TestOutputExporter, TestPathContext
+from ottu.test import TestOutputExporter, TestPathContext, TestResult
 
 
 @click.command()
@@ -115,21 +116,26 @@ def run(
             backend=backend,
             observers=observers,
         )
-    errored_suites = False
+    results: set[TestResult] = set()
+    suites_errored = False
     try:
         for suite in suites:
             try:
-                suite.run()
+                reports = suite.run()
             except OttuError as error:
                 # A plan goes on with its other suites; a lone suite must stop.
                 if plan is None:
                     raise
                 cli_output.suite_errored(suite.name or "Suite", str(error))
-                errored_suites = True
+                suites_errored = True
+            else:
+                results.update(
+                    report.result for report in reports if report.result is not None
+                )
             cli_output.finish()
     finally:
         cli_output.finish()
     if plan is not None:
         cli_output.plan_finished()
-    if errored_suites:
-        raise click.exceptions.Exit(1)
+    if status := run_status(results, suites_errored):
+        raise click.exceptions.Exit(status)
