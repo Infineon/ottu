@@ -9,13 +9,14 @@ from ottu import __version__
 from ottu.cli.cmd.device import device
 from ottu.cli.cmd.run import run
 from ottu.cli.context import CliContext
+from ottu.cli.status import COULD_NOT_RUN
 from ottu.errors import OttuError, OttuWarning
 
 
 class OttuCliError(click.ClickException):
-    """Report an ottu error as one message, using the exit code of a usage error."""
+    """Report an ottu error as one message, with the status of a run that cannot run."""
 
-    exit_code = 2
+    exit_code = COULD_NOT_RUN
 
 
 def _show_warning(
