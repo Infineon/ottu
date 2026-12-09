@@ -103,6 +103,13 @@ Tests are not found
    root, and the test directories (see :doc:`/user-guide/project-setup`). Run ottu from the
    project root, or give a path.
 
+``Suite '...' of <plan file>: ...``
+   An error found while building a suite of a plan starts with the suite and the
+   plan file, for example ``Suite 'network' of plan.yaml: Test path 'wifi.ino'
+   does not exist.``, so you know which entry to fix. A suite without a ``name``
+   is called by its position, ``Suite 2``. Errors that are not about one suite,
+   such as an invalid device list, do not carry a suite name.
+
 ``Test directory '...' contains no test files.``
    The directory has no files directly inside it. Name the files, or use a glob
    such as ``dir/**/*.ino``.
