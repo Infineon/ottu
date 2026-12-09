@@ -365,6 +365,7 @@ class SuiteBuilder:
         suite_input: SuiteInput,
         dev_list: Path | None = None,
         jobs: int = 1,
+        retries: int = 0,
         backend: Backend | None = None,
         observers: Sequence[TestReportObserver] = (),
         name: str | None = None,
@@ -389,6 +390,7 @@ class SuiteBuilder:
         options = SuiteOpts(
             jobs=jobs,
             count=1 if suite_input.count_input is None else suite_input.count_input,
+            retries=retries,
         )
         device_pool = suite_input.device_resolver().resolve(
             tests,
