@@ -5,7 +5,7 @@ from typing import Any, cast
 
 from serial import Serial
 
-from ottu.errors import DeviceNotFoundError, OttuInputError
+from ottu.errors import DeviceNotFoundError, OttuConfigError, OttuInputError
 
 from .access import ConnectionConfig, DeviceAccess, DeviceConnection
 
@@ -55,7 +55,7 @@ class DeviceAccessSerial(DeviceAccess):
     def acquire(self) -> "DeviceAccessSerial":
         if not self.address:
             if self.uid is None:
-                raise ValueError("A serial address or UID is required.")
+                raise OttuInputError("A serial address or UID is required.")
             access = self.from_uid(self.uid)
             if access is None:
                 raise DeviceNotFoundError(
@@ -69,8 +69,9 @@ class DeviceAccessSerial(DeviceAccess):
         for port in _comports():
             if port.device == self.address and port.serial_number == self.uid:
                 return self
-        raise ValueError(
-            f"Device address '{self.address}' does not match UID '{self.uid}'."
+        raise OttuConfigError(
+            f"Device address '{self.address}' does not match UID '{self.uid}': "
+            "the port reports another serial number, or the board is on another port."
         )
 
     def is_connected(self) -> bool:

@@ -2,6 +2,7 @@
 
 import pytest
 from ottu.device import DeviceAccess, DeviceAccessSerial
+from ottu.errors import OttuConfigError, OttuInputError
 
 
 class FakeSerial:
@@ -196,8 +197,15 @@ def test_serial_access_rejects_address_uid_mismatch(monkeypatch):
     ]
     monkeypatch.setattr("ottu.device.comports", lambda: ports)
 
-    with pytest.raises(ValueError, match="does not match UID"):
+    with pytest.raises(OttuConfigError, match="does not match UID 'def456'") as error:
         DeviceAccessSerial(address="/dev/ttyUSB0", uid="def456").acquire()
+
+    assert "another port" in str(error.value)
+
+
+def test_serial_access_without_address_or_uid_cannot_be_acquired():
+    with pytest.raises(OttuInputError, match="address or UID is required"):
+        DeviceAccessSerial(address="").acquire()
 
 
 @pytest.mark.parametrize(
