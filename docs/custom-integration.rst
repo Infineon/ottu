@@ -128,7 +128,11 @@ receive its events with an observer:
            print(report.test_path.file_name, report.result)
 
 ``SuiteBuilder.build`` validates the input and returns a suite of the mode that
-fits; ``suite.run()`` runs it and returns the final reports. Pass
+fits; ``suite.run()`` runs it and returns the final reports. Before it books any
+device, ``suite.run()`` calls ``Test.validate()`` on every test and raises
+``OttuInputError`` for output options that cannot work, such as the ``exp-match``
+parser without an expected-output file, or custom framing markers that are not
+plain text (they are passed to the build as definitions). Pass
 ``count_input``, ``device_inputs``, ``exclude_test_inputs`` and ``jobs`` to
 select the other modes, like the command-line options do. A ``TestReport`` holds
 the test path, the free-text status, the device, and a ``TestOutput`` with its result.
