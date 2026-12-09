@@ -55,6 +55,7 @@ class CliOutput:
         "programming": "dark_orange",
         "backend": "blue",
         "executing": "purple",
+        "retrying": "yellow",
         "done": "green",
         "PASS": "green",
         "FAIL": "red",
