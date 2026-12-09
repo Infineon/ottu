@@ -1,5 +1,7 @@
 """Main CLI entry point for OTTU."""
 
+import sys
+import traceback
 import warnings
 from typing import TextIO
 
@@ -9,7 +11,7 @@ from ottu import __version__
 from ottu.cli.cmd.device import device
 from ottu.cli.cmd.run import run
 from ottu.cli.context import CliContext
-from ottu.cli.status import COULD_NOT_RUN
+from ottu.cli.status import COULD_NOT_RUN, INTERNAL_ERROR
 from ottu.errors import OttuError, OttuWarning
 
 
@@ -74,5 +76,20 @@ cli.add_command(run)
 
 
 def main() -> None:
-    """Entry point for the CLI."""
-    cli()
+    """Entry point for the CLI.
+
+    An exception that nothing handled is a bug of ottu, not a failed test. It
+    exits with its own status, so that a job can tell the two apart, and the
+    traceback stays visible for the bug report. Python would exit with the
+    status 1, which means that a test failed.
+    """
+    try:
+        cli()
+    except Exception as error:
+        traceback.print_exc()
+        click.echo(
+            f"ottu: internal error: {type(error).__name__}: {error}\n"
+            "This is a bug in ottu. Please report it with the traceback above.",
+            err=True,
+        )
+        sys.exit(INTERNAL_ERROR)

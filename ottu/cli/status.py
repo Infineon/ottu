@@ -1,4 +1,4 @@
-"""Exit statuses of ``ottu run``."""
+"""Exit statuses of ottu."""
 
 from collections.abc import Collection
 
@@ -8,6 +8,8 @@ SUCCESS = 0
 TESTS_FAILED = 1
 COULD_NOT_RUN = 2
 """Invalid input, configuration or devices, or a test that could not be run."""
+INTERNAL_ERROR = 70
+"""A bug in ottu: an exception that nothing handled (``EX_SOFTWARE``)."""
 
 
 def run_status(results: Collection[TestResult], suites_errored: bool = False) -> int:
