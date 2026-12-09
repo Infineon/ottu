@@ -1106,5 +1106,51 @@ def test_backend_loads_project_yaml(tmp_path):
 
 def test_backend_rejects_unknown_source():
     """Unknown backend references fail with a useful error."""
-    with pytest.raises(ValueError, match="Unknown backend 'missing'"):
+    with pytest.raises(ValueError, match="Unknown backend 'missing'") as error:
         Backend.from_name("missing")
+
+    assert "not a built-in backend (arduino-cli, debug)" in str(error.value)
+
+
+def test_backend_load_names_the_setting_and_where_it_looked(tmp_path):
+    ottu_file = tmp_path / ".ottu"
+    ottu_file.write_text("version: 1\nbackend: nope.yml\n", encoding="utf-8")
+
+    with pytest.raises(OttuConfigError) as error:
+        Backend.load(tmp_path)
+
+    assert error.value.path == ottu_file
+    assert str(error.value) == (
+        f"{ottu_file}: Unknown backend 'nope.yml': it is not a built-in backend "
+        f"(arduino-cli, debug) and no backend file {tmp_path / 'nope.yml'} exists "
+        "(the 'backend' setting)."
+    )
+
+
+def test_backend_from_yaml_names_the_file_of_an_invalid_command(tmp_path):
+    definition = tmp_path / "backend.yml"
+    definition.write_text("build:\n  command: x\n  retries: 0\n", encoding="utf-8")
+
+    with pytest.raises(OttuConfigError) as error:
+        Backend.from_yaml(definition)
+
+    assert str(error.value) == (
+        f"{definition}: Backend command 'build' retries must be a positive integer."
+    )
+
+
+def test_backend_from_mapping_does_not_invent_a_file():
+    with pytest.raises(OttuConfigError) as error:
+        make_backend(build={"command": "x", "idle_timeout": -1})
+
+    assert error.value.path is None
+    assert str(error.value) == (
+        "Backend command 'build' idle_timeout must be a positive number."
+    )
+
+
+def test_backend_names_a_wrong_default_idle_timeout_without_nested_quotes():
+    with pytest.raises(OttuConfigError) as error:
+        Backend.from_mapping({"idle_timeout": "soon", "build": {"command": "x"}})
+
+    assert str(error.value) == "Backend idle_timeout must be a positive number."
