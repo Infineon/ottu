@@ -116,6 +116,7 @@ class Plan:
         device_inputs: Sequence[SuiteDeviceInput] = (),
         dev_list: Path | None = None,
         jobs: int = 1,
+        retries: int = 0,
         backend: Backend | None = None,
         observers: Sequence[TestReportObserver] = (),
     ) -> list[Suite]:
@@ -180,6 +181,7 @@ class Plan:
                     ),
                     dev_list,
                     job_count,
+                    retries=retries,
                     backend=backend,
                     observers=observers,
                     name=suite_name,
