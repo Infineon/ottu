@@ -414,14 +414,14 @@ class SuiteRole(Suite):
                 (test,), role_devices[role], role_counts[role]
             )
         ]
-        reports: list[TestReport] = []
-        for attempt in range(self.options.retries + 1):
-            reports = self._run_concurrently(replicas, observer)
-            if attempt == self.options.retries or not any(
+        reports = self._run_concurrently(replicas, observer)
+        for _ in range(self.options.retries):
+            if not any(
                 report.result in (TestResult.FAIL, TestResult.ERROR)
                 for report in reports
             ):
-                return reports
+                break
+            reports = self._run_concurrently(replicas, observer)
         return reports
 
     def _role_tests(self) -> list[tuple[str, Test]]:

@@ -204,6 +204,62 @@ def test_suite_role_retries_the_entire_group_after_a_failure(monkeypatch):
     assert [report.result for report in reports] == [TestResult.PASS, TestResult.PASS]
 
 
+def test_suite_role_does_not_retry_a_group_that_passed(monkeypatch):
+    attempts = []
+
+    def run_group(self, tests, observer=None):
+        attempts.append(len(tests))
+        return [
+            TestReport(
+                test.test_path,
+                "done",
+                device=test.device,
+                output=TestOutput.from_device(
+                    DeviceOutput((), DeviceOutputResult.UNVERIFIED)
+                ),
+            )
+            for test in tests
+        ]
+
+    monkeypatch.setattr(Suite, "_run_concurrently", run_group)
+    suite = SuiteRole(
+        tests=[request_test("server.py", role="server")],
+        options=SuiteOpts(retries=2),
+    )
+
+    reports = suite._runner([Device(name="server")])
+
+    assert attempts == [1]
+    assert [report.result for report in reports] == [TestResult.UNVERIFIED]
+
+
+def test_suite_role_stops_retrying_the_group_when_retries_run_out(monkeypatch):
+    attempts = []
+
+    def run_group(self, tests, observer=None):
+        attempts.append(len(tests))
+        return [
+            TestReport(
+                test.test_path,
+                "done",
+                device=test.device,
+                output=TestOutput.from_error("persistent error"),
+            )
+            for test in tests
+        ]
+
+    monkeypatch.setattr(Suite, "_run_concurrently", run_group)
+    suite = SuiteRole(
+        tests=[request_test("server.py", role="server")],
+        options=SuiteOpts(retries=2),
+    )
+
+    reports = suite._runner([Device(name="server")])
+
+    assert attempts == [1, 1, 1]
+    assert [report.result for report in reports] == [TestResult.ERROR]
+
+
 def test_suite_sequential_books_one_connected_device(monkeypatch):
     unavailable = catalog_device("offline", "/dev/ttyUSB0")
     selected = catalog_device("selected", "/dev/ttyUSB1")
@@ -474,6 +530,16 @@ def test_suite_opts_rejects_a_role_count_given_twice():
 
     with pytest.raises(ValueError, match="provided more than once"):
         SuiteOpts(count=count)
+
+
+@pytest.mark.parametrize("retries", [-1, True, "1", 1.5])
+def test_suite_opts_rejects_invalid_retries(retries):
+    with pytest.raises(ValueError, match="retries must be a non-negative integer"):
+        SuiteOpts(retries=retries)
+
+
+def test_suite_opts_accepts_zero_retries():
+    assert SuiteOpts(retries=0).retries == 0
 
 
 def test_suite_opts_validate_jobs_accepts_positive_integer():
