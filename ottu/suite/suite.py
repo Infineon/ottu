@@ -12,6 +12,7 @@ from ottu.test import (
     QueueTestReportRelay,
     TestReport,
     TestReportObserver,
+    TestResult,
 )
 from ottu.test.test import Test
 
@@ -38,10 +39,12 @@ class SuiteOpts:
 
     jobs: int = 1
     count: SuiteCount = 1
+    retries: int = 0
 
     def __post_init__(self) -> None:
         self._validate_jobs(self.jobs)
         self._validate_count(self.count)
+        self._validate_retries(self.retries)
 
     @property
     def suite_count(self) -> int:
@@ -77,6 +80,12 @@ class SuiteOpts:
         roles = [role_count.role for role_count in count]
         if len(roles) != len(set(roles)):
             raise ValueError("A role count was provided more than once.")
+
+    @staticmethod
+    def _validate_retries(retries: int) -> None:
+        """Reject a retry count that is not a non-negative integer."""
+        if type(retries) is not int or retries < 0:
+            raise ValueError("Suite retries must be a non-negative integer.")
 
 
 @dataclass
@@ -142,18 +151,22 @@ class Suite(ABC):
 
     @staticmethod
     def _run_test(
-        test: Test, observer: QueueTestReportObserver | None = None
+        test: Test,
+        observer: QueueTestReportObserver | None = None,
+        retries: int = 0,
     ) -> TestReport:
         """Run one test, publishing its report through the observer if given."""
         if observer is not None:
             test = replace(test, observers=(observer,))
-        output = test.run()
+        output = test.run(retries=retries)
         return TestReport(test.test_path, "done", device=test.device, output=output)
 
     def _run_concurrently(
         self,
         tests: Sequence[Test],
         observer: QueueTestReportObserver | None = None,
+        *,
+        retries: int = 0,
     ) -> list[TestReport]:
         """Run every given test concurrently, as one group."""
         report_observers = tuple(
@@ -164,7 +177,7 @@ class Suite(ABC):
         processes = [
             Process(
                 target=self._run_test,
-                args=(test, QueueTestReportObserver(relay.event_queue)),
+                args=(test, QueueTestReportObserver(relay.event_queue), retries),
             )
             for test in tests
         ]
@@ -308,7 +321,9 @@ class SuiteSequential(Suite):
         """Run every test directly, in order, on the first device."""
         return [
             self._run_test(
-                replace(test, device=devices[0]) if devices else test, observer
+                replace(test, device=devices[0]) if devices else test,
+                observer,
+                self.options.retries,
             )
             for test in self.tests
         ]
@@ -345,7 +360,9 @@ class SuiteReplicated(Suite):
         reports: list[TestReport] = []
         for test in self.tests:
             replicas = self._assign_devices((test,), devices, count)
-            reports.extend(self._run_concurrently(replicas, observer))
+            reports.extend(
+                self._run_concurrently(replicas, observer, retries=self.options.retries)
+            )
         return reports
 
 
@@ -397,7 +414,15 @@ class SuiteRole(Suite):
                 (test,), role_devices[role], role_counts[role]
             )
         ]
-        return self._run_concurrently(replicas, observer)
+        reports: list[TestReport] = []
+        for attempt in range(self.options.retries + 1):
+            reports = self._run_concurrently(replicas, observer)
+            if attempt == self.options.retries or not any(
+                report.result in (TestResult.FAIL, TestResult.ERROR)
+                for report in reports
+            ):
+                return reports
+        return reports
 
     def _role_tests(self) -> list[tuple[str, Test]]:
         """Pair each test with its role, requiring every test to have one."""

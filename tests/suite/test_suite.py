@@ -165,6 +165,45 @@ def test_suite_role_runs_every_replica_as_one_group_on_its_role_devices(monkeypa
     ]
 
 
+def test_suite_role_retries_the_entire_group_after_a_failure(monkeypatch):
+    attempts = []
+
+    def run_group(self, tests, observer=None):
+        attempts.append((list(tests), observer))
+        return [
+            TestReport(
+                test.test_path,
+                "done",
+                device=test.device,
+                output=(
+                    TestOutput.from_error("transient error")
+                    if len(attempts) == 1 and test.options.role == "client"
+                    else TestOutput.from_device(
+                        DeviceOutput((), DeviceOutputResult.PASS)
+                    )
+                ),
+            )
+            for test in tests
+        ]
+
+    monkeypatch.setattr(Suite, "_run_concurrently", run_group)
+    suite = SuiteRole(
+        tests=[
+            request_test("server.py", role="server"),
+            request_test("client.py", role="client"),
+        ],
+        options=SuiteOpts(retries=1),
+    )
+    devices = [Device(name="server"), Device(name="client")]
+
+    reports = suite._runner(devices)
+
+    assert len(attempts) == 2
+    assert [test.options.role for test in attempts[0][0]] == ["server", "client"]
+    assert [test.options.role for test in attempts[1][0]] == ["server", "client"]
+    assert [report.result for report in reports] == [TestResult.PASS, TestResult.PASS]
+
+
 def test_suite_sequential_books_one_connected_device(monkeypatch):
     unavailable = catalog_device("offline", "/dev/ttyUSB0")
     selected = catalog_device("selected", "/dev/ttyUSB1")
@@ -260,7 +299,7 @@ def test_suite_sequential_runs_every_test_in_order_on_the_first_device(monkeypat
     monkeypatch.setattr(
         Suite,
         "_run_test",
-        staticmethod(lambda test, observer=None: executed.append(test)),
+        staticmethod(lambda test, observer=None, retries=0: executed.append(test)),
     )
     device = Device(name="board-1")
 
@@ -277,7 +316,7 @@ def test_suite_sequential_runs_tests_unchanged_without_devices(monkeypatch):
     monkeypatch.setattr(
         Suite,
         "_run_test",
-        staticmethod(lambda test, observer=None: executed.append(test)),
+        staticmethod(lambda test, observer=None, retries=0: executed.append(test)),
     )
 
     SuiteSequential(tests=tests)._runner([])
@@ -290,7 +329,7 @@ def test_suite_sequential_runner_forwards_the_observer(monkeypatch):
     monkeypatch.setattr(
         Suite,
         "_run_test",
-        staticmethod(lambda test, observer=None: observers.append(observer)),
+        staticmethod(lambda test, observer=None, retries=0: observers.append(observer)),
     )
     observer = object()
 
@@ -336,7 +375,7 @@ def test_suite_replicated_runs_each_tests_replicas_on_distinct_devices(monkeypat
     monkeypatch.setattr(
         Suite,
         "_run_concurrently",
-        lambda self, tests, observer=None: (
+        lambda self, tests, observer=None, **_kwargs: (
             groups.append(
                 ([(test.test_path.file_name, test.device) for test in tests], observer)
             )
@@ -486,7 +525,7 @@ def test_sequential_runner_uses_one_resolved_device_for_all_tests(monkeypatch):
     monkeypatch.setattr(
         Suite,
         "_run_test",
-        staticmethod(lambda test, observer=None: executed.append(test)),
+        staticmethod(lambda test, observer=None, retries=0: executed.append(test)),
     )
 
     make_suite(
@@ -1024,7 +1063,7 @@ def test_run_test_runs_the_given_test():
         test_path = TestPath(Path("check.py"), Path("check.py"), None, "check.py")
         device = None
 
-        def run(self):
+        def run(self, *, retries=0):
             executed.append(True)
             return TestOutput.from_device(DeviceOutput((), DeviceOutputResult.PASS))
 
