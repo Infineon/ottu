@@ -38,10 +38,15 @@ class ProjectConfig(BaseModel):
         return load_model(cls, path, "project configuration")
 
     @classmethod
+    def file_for(cls, project_root: str | Path | None) -> Path | None:
+        """Return the ``.ottu`` file of a project root, or None without one."""
+        if project_root is None:
+            return None
+        ottu_file = Path(project_root) / ".ottu"
+        return ottu_file if ottu_file.is_file() else None
+
+    @classmethod
     def from_project_root(cls, project_root: str | Path | None) -> "ProjectConfig":
         """Load the project configuration or return the default model."""
-        if project_root is not None:
-            ottu_file = Path(project_root) / ".ottu"
-            if ottu_file.is_file():
-                return cls.from_file(ottu_file)
-        return cls.default()
+        ottu_file = cls.file_for(project_root)
+        return cls.from_file(ottu_file) if ottu_file is not None else cls.default()
