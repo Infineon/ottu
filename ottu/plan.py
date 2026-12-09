@@ -96,13 +96,16 @@ class PlanFile(BaseModel):
 class Plan:
     """A loaded test plan whose suites can be selected and built."""
 
-    def __init__(self, suites: Sequence[PlanSuiteInput]) -> None:
+    def __init__(
+        self, suites: Sequence[PlanSuiteInput], path: str | Path | None = None
+    ) -> None:
         self.suites = tuple(suites)
+        self.path = path
 
     @classmethod
     def from_file(cls, path: str | Path) -> "Plan":
         """Load and validate a plan file."""
-        return cls(PlanFile.from_file(path).suites)
+        return cls(PlanFile.from_file(path).suites, path)
 
     def build_suites(
         self,
@@ -148,11 +151,15 @@ class Plan:
             skip_notifier.notify(name)
 
         for index, plan_suite in enumerate(selected, start=1):
-            suite_input = self._suite_input(plan_suite)
+            suite_name = plan_suite.name or f"Suite {index}"
+            label = f"Suite '{plan_suite.name}'" if plan_suite.name else suite_name
+            try:
+                suite_input = self._suite_input(plan_suite)
+            except OttuInputError as error:
+                raise self._in_suite(label, error) from error
             applicable, combined_inputs = self._combine_device_inputs(
                 suite_input.device_inputs, device_inputs
             )
-            suite_name = plan_suite.name or f"Suite {index}"
             if not applicable:
                 skip(suite_name, "no device given with --device fits what it requires.")
                 continue
@@ -193,15 +200,22 @@ class Plan:
                 ]
                 if requested and self._fits_alone(build, suite_input.count_input):
                     raise OttuInputError(
-                        f"{error} Suite '{suite_name}' fits this bench without "
+                        f"{error} {label} fits this bench without "
                         f"{' and '.join(requested)}."
                     ) from error
                 skip(suite_name, f"{error}")
                 continue
+            except OttuInputError as error:
+                raise self._in_suite(label, error) from error
             suites.append(suite)
         if not suites:
             raise OttuInputError(self._nothing_to_run(skipped))
         return suites
+
+    def _in_suite(self, label: str, error: OttuInputError) -> OttuInputError:
+        """Name the suite of the plan, and the plan file, that an error comes from."""
+        where = f"{label} of {self.path}" if self.path is not None else label
+        return OttuInputError(f"{where}: {error}")
 
     @staticmethod
     def _fits_alone(
