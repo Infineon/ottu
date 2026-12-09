@@ -193,9 +193,10 @@ def test_run_rejects_an_unknown_placeholder_before_any_test_runs(project):
     )
 
     assert result.exit_code == 2
-    assert "Error: Backend command 'build': unknown placeholder '{nme}'" in (
+    assert f"Error: {root / 'backend.yml'}: Backend command 'build': unknown" in (
         result.output
     )
+    assert "placeholder '{nme}'" in result.output
     assert "a.py" not in result.output
 
 
