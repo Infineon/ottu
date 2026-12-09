@@ -25,6 +25,15 @@ def successful_backend_command(command, *_args, **_kwargs):
     return BackendCmdOutput(command.name, (), BackendCmdResult.SUCCESS, 0)
 
 
+@pytest.mark.parametrize("retries", [-1, True, "1", 1.5])
+def test_test_run_rejects_invalid_retries(tmp_path, retries):
+    test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
+    backend = Backend.from_mapping({"program": {"command": "echo program"}})
+
+    with pytest.raises(ValueError, match="retries must be a non-negative integer"):
+        Test(test_path, device=Device(), backend=backend).run(retries=retries)
+
+
 def test_test_run_requires_a_backend(tmp_path):
     """A test cannot run without an assigned backend."""
     test_path = TestPath(tmp_path / "check.py", tmp_path / "check.py", None, "check.py")
