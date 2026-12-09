@@ -6,6 +6,7 @@ from multiprocessing import Process
 from pydantic import BaseModel, ConfigDict, Field
 
 from ottu.device import Device
+from ottu.errors import InsufficientDevicesError
 from ottu.test import (
     QueueTestReportObserver,
     QueueTestReportRelay,
@@ -207,6 +208,41 @@ class Suite(ABC):
             if device not in excluded and device.is_connected()
         ]
 
+    def _not_enough_devices(
+        self,
+        message: str,
+        candidates: Sequence[Device],
+        role: str | None = None,
+        excluded: Sequence[Device] = (),
+    ) -> InsufficientDevicesError:
+        """Explain a shortage of devices, naming the listed ones that are absent.
+
+        A device that is in the device list but not connected is usually the
+        cause, and the count alone does not say which one to look for.
+        """
+        absent = [
+            self._describe(device)
+            for device in self.device_pool.get(role, ())
+            if device not in excluded and device not in candidates
+        ]
+        if absent:
+            message += f" Not connected: {', '.join(absent)}."
+        return InsufficientDevicesError(message)
+
+    @staticmethod
+    def _describe(device: Device) -> str:
+        """Name a device with the values that identify its hardware."""
+        identity = [
+            f"{label}{value}"
+            for label, value in (
+                ("uid ", device.get("uid")),
+                ("", device.get("address")),
+            )
+            if value
+        ]
+        name = device.name or "unnamed device"
+        return f"{name} ({', '.join(identity)})" if identity else name
+
     @staticmethod
     def _assign_devices(
         base_tests: Sequence[Test],
@@ -256,7 +292,9 @@ class SuiteSequential(Suite):
         """Select the first connected device of the pool."""
         candidates = self._connected_candidates()
         if not candidates:
-            raise ValueError("Suite needs 1 connected devices, but only 0 matched.")
+            raise self._not_enough_devices(
+                "Suite needs 1 connected devices, but only 0 matched.", candidates
+            )
         return candidates[:1]
 
     def _runner(
@@ -287,9 +325,10 @@ class SuiteReplicated(Suite):
         count = self.options.suite_count
         candidates = self._connected_candidates()
         if len(candidates) < count:
-            raise ValueError(
+            raise self._not_enough_devices(
                 f"Suite needs {count} connected devices, but only "
-                f"{len(candidates)} matched."
+                f"{len(candidates)} matched.",
+                candidates,
             )
         return candidates[:count]
 
@@ -325,9 +364,12 @@ class SuiteRole(Suite):
         for role, count in self._role_counts().items():
             candidates = self._connected_candidates(role, booked)
             if len(candidates) < count:
-                raise ValueError(
+                raise self._not_enough_devices(
                     f"Role '{role}' needs {count} connected devices, "
-                    f"but only {len(candidates)} matched."
+                    f"but only {len(candidates)} matched.",
+                    candidates,
+                    role,
+                    booked,
                 )
             booked.extend(candidates[:count])
         return booked
@@ -386,9 +428,10 @@ class SuiteDistributed(Suite):
         )
         candidates = self._connected_candidates()
         if len(candidates) < required_count:
-            raise ValueError(
+            raise self._not_enough_devices(
                 f"Suite needs {required_count} connected devices, but only "
-                f"{len(candidates)} matched."
+                f"{len(candidates)} matched.",
+                candidates,
             )
         return candidates[:required_count]
 

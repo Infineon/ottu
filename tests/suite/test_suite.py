@@ -10,7 +10,7 @@ from ottu.device import (
     DeviceAccessSerial,
 )
 from ottu.device_output import DeviceOutput, DeviceOutputResult
-from ottu.errors import OttuWarning
+from ottu.errors import InsufficientDevicesError, OttuWarning
 from ottu.suite.report import SuiteReport, SuiteReportNotifier, SuiteSkipNotifier
 from ottu.suite.suite import (
     RoleCount,
@@ -184,11 +184,64 @@ def test_suite_sequential_does_not_book_a_device_without_hardware_access():
 def test_suite_sequential_rejects_an_empty_connected_pool(monkeypatch):
     monkeypatch.setattr(Device, "is_connected", lambda self: False)
 
-    with pytest.raises(ValueError, match="needs 1 connected devices"):
+    with pytest.raises(InsufficientDevicesError, match="needs 1 connected devices"):
         SuiteSequential(
             tests=[request_test("a.py")],
             device_pool={None: (catalog_device("offline", "/dev/ttyUSB0"),)},
         )._book_devices()
+
+
+def test_a_shortage_of_devices_names_the_listed_ones_that_are_not_connected(
+    monkeypatch,
+):
+    monkeypatch.setattr(Device, "is_connected", lambda self: self.name == "here")
+    here = Device(name="here", access=DeviceAccessSerial(address="/dev/ttyUSB0"))
+    gone = Device(
+        name="gone", access=DeviceAccessSerial(address="/dev/ttyUSB1", uid="abc123")
+    )
+    unnamed = Device(access=DeviceAccessSerial(address="", uid="def456"))
+    suite = SuiteReplicated(
+        tests=[request_test("a.py")],
+        device_pool={None: (here, gone, unnamed)},
+        options=SuiteOpts(count=3),
+    )
+
+    with pytest.raises(InsufficientDevicesError) as error:
+        suite._book_devices()
+
+    assert str(error.value) == (
+        "Suite needs 3 connected devices, but only 1 matched. Not connected: "
+        "gone (uid abc123, /dev/ttyUSB1), unnamed device (uid def456)."
+    )
+
+
+def test_a_shortage_of_role_devices_ignores_the_devices_booked_by_another_role(
+    monkeypatch,
+):
+    monkeypatch.setattr(Device, "is_connected", lambda self: self.name == "shared")
+    shared = catalog_device("shared", "/dev/ttyUSB0")
+    gone = catalog_device("gone", "/dev/ttyUSB1")
+    suite = SuiteRole(
+        tests=[request_test("s.py", "server"), request_test("c.py", "client")],
+        device_pool={"server": (shared,), "client": (shared, gone)},
+    )
+
+    with pytest.raises(InsufficientDevicesError) as error:
+        suite._book_devices()
+
+    assert str(error.value) == (
+        "Role 'client' needs 1 connected devices, but only 0 matched. "
+        "Not connected: gone (/dev/ttyUSB1)."
+    )
+
+
+def test_a_shortage_without_listed_absent_devices_adds_no_hint(monkeypatch):
+    suite = SuiteSequential(tests=[request_test("a.py")], device_pool={None: ()})
+
+    with pytest.raises(InsufficientDevicesError) as error:
+        suite._book_devices()
+
+    assert str(error.value) == "Suite needs 1 connected devices, but only 0 matched."
 
 
 def test_suite_sequential_runs_every_test_in_order_on_the_first_device(monkeypatch):
