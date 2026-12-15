@@ -85,9 +85,11 @@ waiting for the device to go quiet. Without the markers the test only ends after
 the device stays silent for 60 seconds.
 
 The ``<token>`` is a fresh identifier generated for each run. ottu hands it to
-the build so the firmware can print it back. If a marker carries a different
-token, the firmware on the board is not the one just built, and the run stops
-with an error.
+the build so the firmware can print it back. Markers with a
+different token that arrive before the begin marker are output of an earlier run
+still waiting in the serial port, and are skipped. If the markers of the new run
+never arrive, or its end marker carries a different token, the firmware on the
+board is not the one just built, and the run stops with an error.
 
 What the target must do
 ~~~~~~~~~~~~~~~~~~~~~~~

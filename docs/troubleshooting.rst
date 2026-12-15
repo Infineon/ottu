@@ -219,8 +219,8 @@ The test takes 60 seconds more than expected
    been silent for 60 seconds (see :doc:`/user-guide/writing-tests`).
 
 ``ottu frame token ... does not match ...``
-   The firmware printed the token of an earlier build: the new build was not
-   flashed, or does not use the build definitions. Check that the ``build``
+   The firmware printed only the token of an earlier build, never the new one:
+   the new build was not flashed, or does not use the build definitions. Check that the ``build``
    command of the backend uses ``{defines}``.
 
 The result is ``UNVERIFIED``
