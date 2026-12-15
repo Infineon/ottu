@@ -275,18 +275,52 @@ def test_frame_rejects_end_token_different_from_begin_token():
         feed_all(frame, ["=== ottu begin abc ===", "=== ottu end xyz ==="])
 
 
-def test_frame_rejects_begin_token_different_from_options_token():
+def test_frame_skips_markers_of_an_earlier_run_before_the_begin_marker():
+    frame = feed_all(
+        token_frame("abc"),
+        [
+            "tail of the old run",
+            "=== ottu end old ===",
+            "=== ottu begin old ===",
+            "old output",
+            "=== ottu end old ===",
+            "=== ottu begin abc ===",
+            "ready",
+            "=== ottu end abc ===",
+        ],
+    )
+
+    assert frame.lines == ("ready",)
+    assert frame.ended
+    frame.verify_current()
+
+
+def test_frame_verify_current_rejects_markers_of_an_earlier_run_only():
+    frame = feed_all(token_frame("abc"), ["=== ottu end old ==="])
+
+    assert not frame.ended
+    with pytest.raises(ValueError, match="token old does not match abc"):
+        frame.verify_current()
+
+
+def test_frame_verify_current_rejects_matching_markers_with_wrong_options_token():
+    frame = feed_all(
+        token_frame("abc"), ["=== ottu begin xyz ===", "=== ottu end xyz ==="]
+    )
+
+    with pytest.raises(ValueError, match="does not match the compiled tests"):
+        frame.verify_current()
+
+
+def test_frame_verify_current_accepts_output_without_markers():
+    token_frame("abc").verify_current()
+
+
+def test_frame_rejects_end_token_of_an_earlier_run_after_begin():
     frame = token_frame("abc")
 
     with pytest.raises(ValueError, match="does not match the compiled tests"):
-        frame.feed("=== ottu begin other ===")
-
-
-def test_frame_rejects_matching_markers_with_wrong_options_token():
-    frame = token_frame("abc")
-
-    with pytest.raises(ValueError, match="does not match the compiled tests"):
-        feed_all(frame, ["=== ottu begin xyz ===", "=== ottu end xyz ==="])
+        feed_all(frame, ["=== ottu begin abc ===", "=== ottu end old ==="])
 
 
 def test_frame_rejects_end_token_without_begin_token():

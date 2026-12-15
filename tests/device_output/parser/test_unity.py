@@ -82,3 +82,27 @@ def test_unity_output_parser_rejects_different_frame_tokens():
                 ]
             )
         )
+
+
+def test_unity_output_parser_skips_the_output_of_an_earlier_run():
+    output = DeviceOutputParserUnity(
+        make_opts(framed_output_opts=DeviceOutputFrameOpts(token="41"))
+    ).parse(
+        FakeSerial(
+            [
+                b"=== ottu end 40 ===\n",
+                b"=== ottu begin 41 ===\n",
+                b"6 Tests 0 Failures 0 Ignored\n",
+                b"=== ottu end 41 ===\n",
+            ]
+        )
+    )
+
+    assert output.result is DeviceOutputResult.PASS
+
+
+def test_unity_output_parser_rejects_output_of_an_earlier_run_only():
+    with pytest.raises(ValueError, match="does not match the compiled tests"):
+        DeviceOutputParserUnity(
+            make_opts(framed_output_opts=DeviceOutputFrameOpts(token="41"))
+        ).parse(FakeSerial([b"=== ottu end 40 ===\n"]))
