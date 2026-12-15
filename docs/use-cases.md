@@ -506,9 +506,12 @@ Parsing accepts optional `=== ottu begin ===` and `=== ottu end ===` frame
 markers. Output outside the frame is ignored, and the test is complete when the
 end marker arrives. A frame that begins but never ends fails. Each marker may
 carry a token before its closing `===`, as the `ottu-target` library prints it
-(`=== ottu begin <token> ===` and `=== ottu end <token> ===`). A token that
-differs from the one compiled into the test executable fails with an error
-explaining that the executable does not match the compiled tests.
+(`=== ottu begin <token> ===` and `=== ottu end <token> ===`). Markers with a
+token that differs from the one compiled into the test executable, read before
+the begin marker, belong to an earlier run and are skipped. If the begin marker
+of the compiled tests never arrives, or the end marker carries another token,
+the test fails with an error explaining that the executable does not match the
+compiled tests.
 
 Expected-output comparisons strip framing from both the captured and expected
 output before comparing, so `.exp` files may include the frame markers or just
