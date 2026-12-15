@@ -3,6 +3,7 @@
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from fnmatch import fnmatch
 from glob import glob, has_magic
 from pathlib import Path, PureWindowsPath
 
@@ -245,17 +246,13 @@ class TestPathResolver:
         that matches nothing is ignored.
         """
         excluded = {test_path.absolute_path for test_path in exclude_test_paths}
-        excluded.update(
-            test_path.absolute_path
-            for pattern in context.test_exclude_patterns
-            for test_path in TestPathResolver.resolve(
-                pattern, context, allow_no_matches=True
-            )
-        )
         return [
             test_path
             for test_path in test_paths
             if test_path.absolute_path not in excluded
+            and not TestPathResolver._matches_exclude_pattern(
+                test_path.absolute_path, context
+            )
         ]
 
     @staticmethod
@@ -266,14 +263,62 @@ class TestPathResolver:
         resolved_path = TestPathResolver._find_input(test_selector, context)
         if resolved_path is None or not resolved_path.is_file():
             return False
-        absolute_path = resolved_path.resolve()
-        return not any(
-            test_path.absolute_path == absolute_path
-            for pattern in context.test_exclude_patterns
-            for test_path in TestPathResolver.resolve(
-                pattern, context, allow_no_matches=True
-            )
+        return not TestPathResolver._matches_exclude_pattern(
+            resolved_path.resolve(), context
         )
+
+    @staticmethod
+    def _matches_exclude_pattern(absolute_path: Path, context: TestPathContext) -> bool:
+        """Return whether a file matches one of the context's exclude patterns.
+
+        A pattern is relative to the same locations as a test selector. The
+        file is matched against it instead of expanding the pattern on disk,
+        which would walk every directory below the working directory and the
+        project root.
+        """
+        if not context.test_exclude_patterns:
+            return False
+        for base in TestPathResolver._search_roots(context):
+            base = base.resolve()
+            if not absolute_path.is_relative_to(base):
+                continue
+            relative_parts = absolute_path.relative_to(base).parts
+            if any(
+                TestPathResolver._match_parts(Path(pattern).parts, relative_parts)
+                for pattern in context.test_exclude_patterns
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _match_parts(pattern: Sequence[str], parts: Sequence[str]) -> bool:
+        """Match path parts against pattern parts with the rules of ``glob``.
+
+        ``**`` stands for any number of directories, and neither it nor a
+        wildcard matches a name starting with a dot, unless the pattern
+        names the dot itself.
+        """
+        if not pattern:
+            return not parts
+        head, rest = pattern[0], pattern[1:]
+        if head == "**":
+            if not rest:
+                return bool(parts) and not any(p.startswith(".") for p in parts)
+            return any(
+                TestPathResolver._match_parts(rest, parts[skipped:])
+                for skipped in range(len(parts) + 1)
+                if not any(p.startswith(".") for p in parts[:skipped])
+            )
+        if not parts:
+            return False
+        name = parts[0]
+        if has_magic(head):
+            matches = (head.startswith(".") or not name.startswith(".")) and fnmatch(
+                name, head
+            )
+        else:
+            matches = name == head
+        return matches and TestPathResolver._match_parts(rest, parts[1:])
 
     @staticmethod
     def _describe_path(test_path: Path, context: TestPathContext) -> TestPath:
@@ -311,7 +356,15 @@ class TestPathResolver:
         input_path = Path(test_selector)
         if input_path.is_absolute():
             return [input_path]
+        return [base / input_path for base in TestPathResolver._search_roots(context)]
 
+    @staticmethod
+    def _search_roots(context: TestPathContext) -> list[Path]:
+        """Return the directories that relative selectors and patterns start from.
+
+        These are the working directory and the project root when available,
+        followed by the existing test directories under each of them.
+        """
         working_dir = Path(context.working_dir)
         project_root = (
             Path(context.project_root).resolve() if context.project_root else None
@@ -325,8 +378,8 @@ class TestPathResolver:
             if project_root
             else []
         )
-        return [root / input_path for root in roots] + [
-            root / directory / input_path
+        return roots + [
+            root / directory
             for root, directories in zip(roots, [directory_names, project_directories])
             for directory in directories
         ]

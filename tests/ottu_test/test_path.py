@@ -400,3 +400,59 @@ def test_exclude_ignores_a_pattern_without_matches(tmp_path):
     test_paths = TestPathResolver.resolve("a.py", context)
 
     assert TestPathResolver.exclude(test_paths, [], context) == test_paths
+
+
+def test_exclude_matches_recursive_patterns_from_the_test_directories(tmp_path):
+    nested = tmp_path / "tests" / "pulse" / "pulse_in"
+    nested.mkdir(parents=True)
+    for name in ("pulse_in.ino", "pulse_in.exp", "config.h"):
+        (nested / name).touch()
+    context = TestPathContext(
+        working_dir=tmp_path,
+        test_exclude_patterns=["**/*.exp", "pulse/**/*.h"],
+    )
+    test_paths = TestPathResolver.resolve("pulse/pulse_in/*", context)
+
+    result = TestPathResolver.exclude(test_paths, [], context)
+
+    assert names(result) == ["pulse_in.ino"]
+
+
+def test_exclude_does_not_expand_patterns_on_disk(tmp_path, monkeypatch):
+    (tmp_path / "a.py").touch()
+    context = TestPathContext(working_dir=tmp_path, test_exclude_patterns=["**/*.h"])
+    test_paths = TestPathResolver.resolve("a.py", context)
+    monkeypatch.setattr("ottu.test.path.glob", pytest.fail)
+
+    assert TestPathResolver.exclude(test_paths, [], context) == test_paths
+
+
+def test_exclude_patterns_do_not_match_hidden_directories(tmp_path):
+    hidden = tmp_path / ".hidden"
+    hidden.mkdir()
+    (hidden / "a.py").touch()
+    context = TestPathContext(working_dir=tmp_path, test_exclude_patterns=["**/*.py"])
+    test_paths = TestPathResolver.resolve(".hidden/a.py", context)
+
+    assert TestPathResolver.exclude(test_paths, [], context) == test_paths
+
+
+def test_exclude_matches_a_trailing_double_star_and_skips_outside_files(tmp_path):
+    working_dir = tmp_path / "work"
+    (working_dir / "generated").mkdir(parents=True)
+    (working_dir / "generated" / "a.py").touch()
+    (working_dir / "b.py").touch()
+    outside = tmp_path / "outside.py"
+    outside.touch()
+    context = TestPathContext(
+        working_dir=working_dir, test_exclude_patterns=["generated/**"]
+    )
+    test_paths = [
+        *TestPathResolver.resolve("generated/a.py", context),
+        *TestPathResolver.resolve("b.py", context),
+        *TestPathResolver.resolve(str(outside), context),
+    ]
+
+    result = TestPathResolver.exclude(test_paths, [], context)
+
+    assert names(result) == ["b.py", "outside.py"]
