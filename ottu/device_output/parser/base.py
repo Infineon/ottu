@@ -49,6 +49,7 @@ class DeviceOutputParser:
                 pending = b""
         if pending and not frame.ended:
             frame.feed(self.line_parser(pending))
+        frame.verify_current()
         if frame.truncated:
             return DeviceOutput(frame.lines, DeviceOutputResult.FAIL)
         return self.all_lines_parser(list(frame.lines))

@@ -96,6 +96,10 @@ class DeviceOutputFrame:
     before it. An end marker finishes the test. Without markers, every line is
     kept and the caller decides when the output is complete.
 
+    Markers with another token that arrive before the begin marker are output
+    of an earlier run still waiting in the connection: they are skipped, and
+    ``verify_current`` reports them if the new run never shows up.
+
     The options default to new ones, with their own token, and can be shared
     with the target build. With ``None`` the output is unframed: no markers are
     looked for and every line is kept.
@@ -104,6 +108,7 @@ class DeviceOutputFrame:
     opts: DeviceOutputFrameOpts | None = field(default_factory=DeviceOutputFrameOpts)
     captured_lines: list[str] = field(default_factory=list, init=False)
     begin_token: str | None = field(default=None, init=False)
+    stale_token: str | None = field(default=None, init=False)
     begun: bool = field(default=False, init=False)
     ended: bool = field(default=False, init=False)
 
@@ -125,18 +130,49 @@ class DeviceOutputFrame:
         if opts is None:
             self.captured_lines.append(line)
             return
-        if not self.begun and (match := opts.begin_marker.fullmatch(line)) is not None:
+        begin = None if self.begun else opts.begin_marker.fullmatch(line)
+        end = opts.end_marker.fullmatch(line) if begin is None else None
+        if begin is not None:
+            if self._is_stale(begin.group(1)):
+                self._discard_stale(begin.group(1))
+                return
             self.begun = True
             if opts.token is not None:
-                self.begin_token = match.group(1)
-                self._verify_token(self.begin_token, opts.token)
+                self.begin_token = begin.group(1)
             self.captured_lines.clear()
-        elif (match := opts.end_marker.fullmatch(line)) is not None:
+        elif end is not None:
+            if not self.begun and self._is_stale(end.group(1)):
+                self._discard_stale(end.group(1))
+                return
             self.ended = True
             if opts.token is not None:
-                self._verify_token(match.group(1), opts.token)
+                self._verify_token(end.group(1), opts.token)
         else:
             self.captured_lines.append(line)
+
+    def verify_current(self) -> None:
+        """Raise if only markers of another build were seen, and none of this one.
+
+        Run it once the output is over: until then, markers with another token
+        may be output a previous run left in the connection.
+        """
+        if not self.begun and self.stale_token is not None and self.opts is not None:
+            self._verify_token(self.stale_token, str(self.opts.token))
+
+    def _is_stale(self, found: str | None) -> bool:
+        """Whether a marker carries a token other than the expected one."""
+        opts = self.opts
+        return (
+            opts is not None
+            and opts.token is not None
+            and found is not None
+            and found != opts.token
+        )
+
+    def _discard_stale(self, found: str | None) -> None:
+        """Drop a marker of an earlier run and what was captured around it."""
+        self.stale_token = found
+        self.captured_lines.clear()
 
     @staticmethod
     def _verify_token(found: str | None, expected: str) -> None:
