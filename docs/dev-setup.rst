@@ -25,6 +25,20 @@ you are working on a specific part of the project.
 See `uv sync <https://docs.astral.sh/uv/reference/cli/#uv-sync>`_ for details on *groups* and *extras*,
 and explore the ``pyproject.toml`` file for the specific groups defined for this project.
 
+Python Versions
+---------------
+
+uv uses Python 3.14 by default, as set in the ``.python-version`` file. The oldest
+supported version is the ``requires-python`` setting of ``pyproject.toml``, so do
+not use language features that are newer than that.
+
+CI runs the tests, type check and import contracts with every supported version.
+To run the tests with another one locally:
+
+.. code-block:: bash
+
+   uv run --python 3.11 pytest
+
 Build and Run
 --------------
 
