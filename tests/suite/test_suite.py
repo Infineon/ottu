@@ -1,5 +1,7 @@
 """Tests for the suite and its execution modes."""
 
+import multiprocessing
+import sys
 from pathlib import Path
 
 import pytest
@@ -1260,6 +1262,86 @@ def test_run_parallel_processes_drains_live_reports():
 
     assert Suite._run_parallel_processes([FakeProcess()], relay) == []
     assert relay.notifications == 2
+
+
+class StreamObserver:
+    """Hold an open stream, which cannot be pickled, as the CLI output does."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.passed = set()
+
+    def report_changed(self, report):
+        if report.passed:
+            self.passed.add((report.test_path.file_name, report.device.name))
+
+
+@pytest.fixture(params=multiprocessing.get_all_start_methods())
+def start_method(request):
+    """Start worker processes with each method of the platform, then restore it."""
+    previous = multiprocessing.get_start_method(allow_none=True)
+    multiprocessing.set_start_method(request.param, force=True)
+    yield
+    multiprocessing.set_start_method(previous, force=True)
+
+
+@pytest.mark.usefixtures("start_method")
+@pytest.mark.parametrize(
+    ("kind", "options", "tests", "expected"),
+    [
+        (
+            SuiteReplicated,
+            SuiteOpts(count=2),
+            {"a.py": None},
+            {("a.py", "1"), ("a.py", "2")},
+        ),
+        (
+            SuiteRole,
+            SuiteOpts(),
+            {"server.py": "server", "client.py": "client"},
+            {("server.py", "1"), ("client.py", "2")},
+        ),
+        (
+            SuiteDistributed,
+            SuiteOpts(jobs=2),
+            {"a.py": None, "b.py": None},
+            {("a.py", "1"), ("b.py", "2")},
+        ),
+        (
+            SuiteDistributed,
+            SuiteOpts(jobs=2, count=2),
+            {"a.py": None, "b.py": None},
+            {("a.py", "1"), ("a.py", "2"), ("b.py", "3"), ("b.py", "4")},
+        ),
+    ],
+)
+def test_worker_processes_report_to_the_observers_of_the_parent(
+    tmp_path, kind, options, tests, expected
+):
+    """Workers run although the observers of the parent cannot be pickled."""
+    backend = Backend.from_mapping(
+        {"program": {"command": [sys.executable, "-c", "pass"]}}
+    )
+    devices = [Device(name=str(index)) for index in range(1, len(expected) + 1)]
+
+    with (tmp_path / "output.txt").open("w") as stream:
+        observer = StreamObserver(stream)
+        suite = kind(
+            options=options,
+            tests=[
+                Test(
+                    path_of(name),
+                    TestOpts(role=role),
+                    backend=backend,
+                    observers=(observer,),
+                )
+                for name, role in tests.items()
+            ],
+        )
+
+        suite._runner(devices)
+
+    assert observer.passed == expected
 
 
 class RecordingObserver:
