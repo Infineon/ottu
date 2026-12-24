@@ -1,5 +1,6 @@
 """Tests for the ``ottu run`` command."""
 
+import multiprocessing
 from dataclasses import replace
 from pathlib import Path
 
@@ -58,6 +59,15 @@ def no_idle_wait(monkeypatch):
     monkeypatch.setattr(
         DeviceOutputParserFactory, "create", staticmethod(create_without_idle_wait)
     )
+
+
+@pytest.fixture
+def forked_workers():
+    """Start workers with ``fork``, so that they inherit the fake hardware."""
+    previous = multiprocessing.get_start_method(allow_none=True)
+    multiprocessing.set_start_method("fork", force=True)
+    yield
+    multiprocessing.set_start_method(previous, force=True)
 
 
 @pytest.fixture
@@ -616,6 +626,7 @@ def test_run_rejects_non_positive_jobs(project):
     assert "x>=1" in result.output
 
 
+@pytest.mark.usefixtures("forked_workers")
 def test_run_accepts_comma_separated_role_counts(project, monkeypatch):
     """Run accepts multiple role counts through one count option."""
     root, _ = project
