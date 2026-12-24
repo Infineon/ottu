@@ -12,6 +12,10 @@ The CI flows are mostly run by GitHub Actions workflows under
 The only exception is the publishing to Read the Docs via a dedicated workflow file
 :gh_main:`.readthedocs.yaml`.
 
+The tests, the lint and type check, and the import contracts run with every
+supported Python version, from 3.11 to 3.15. The other workflows use the default
+version of the ``.python-version`` file.
+
 The summary of the CI flows is described below, grouped into:
 
  - Conventions
@@ -42,7 +46,8 @@ Lint and Type Check
 -------------------
 
 - Workflow file: :gh_main:`.github/workflows/lint.yml`.
-- Checks: static lint issues and typing issues.
+- Checks: static lint issues and typing issues. mypy checks against each Python
+  version; Ruff always targets the oldest supported one.
 - Tooling: `Ruff linter <https://docs.astral.sh/ruff/linter/>`_ and `mypy <https://mypy.readthedocs.io/>`_.
 - Conventions enforced: See :doc:`conventions` for linting and typing rules.
 
