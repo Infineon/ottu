@@ -177,7 +177,11 @@ class Suite(ABC):
         processes = [
             Process(
                 target=self._run_test,
-                args=(test, QueueTestReportObserver(relay.event_queue), retries),
+                args=(
+                    self._for_worker(test),
+                    QueueTestReportObserver(relay.event_queue),
+                    retries,
+                ),
             )
             for test in tests
         ]
@@ -187,6 +191,17 @@ class Suite(ABC):
             live_drain=observer is None,
             failure_message="One or more test workers failed.",
         )
+
+    @staticmethod
+    def _for_worker(test: Test) -> Test:
+        """Return the test as it is handed to a worker process, without observers.
+
+        The ``spawn`` and ``forkserver`` start methods pickle what a process
+        receives, and observers such as the CLI output hold open streams. A
+        worker only publishes to the queue: the observers stay in the parent,
+        which forwards the reports to them.
+        """
+        return replace(test, observers=())
 
     @staticmethod
     def _run_parallel_processes(
@@ -480,7 +495,13 @@ class SuiteDistributed(Suite):
         relay = QueueTestReportRelay(observers)
         job_observer = QueueTestReportObserver(relay.event_queue)
         processes = [
-            Process(target=suite_job._runner, args=(job_devices, job_observer))
+            Process(
+                target=replace(
+                    suite_job,
+                    tests=[self._for_worker(test) for test in suite_job.tests],
+                )._runner,
+                args=(job_devices, job_observer),
+            )
             for suite_job, job_devices in suite_jobs
         ]
         return self._run_parallel_processes(processes, relay)
