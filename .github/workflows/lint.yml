@@ -9,6 +9,9 @@ on:
       - '*.toml'
   pull_request: *paths
 
+permissions:
+  contents: read
+
 jobs:
   lint-python:
     runs-on: ubuntu-latest
